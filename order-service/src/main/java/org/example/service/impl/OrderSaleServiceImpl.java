@@ -207,7 +207,7 @@ public class OrderSaleServiceImpl implements OrderSaleService {
         for (OrderItem item : order.getItems()) {
             InvoiceResponse.Item sold = soldItems.get(item.getProductId());
             item.setQuantity(sold.quantity());
-            item.setUnitPrice(sold.unitPrice());
+            item.setUnitPrice(sold.finalUnitPrice() == null ? sold.unitPrice() : sold.finalUnitPrice());
             item.setLineAmount(sold.lineAmount());
         }
         Instant completedAt = clock.instant();
@@ -303,8 +303,14 @@ public class OrderSaleServiceImpl implements OrderSaleService {
             for (SaleRequest.Item item : request.items()) {
                 OrderItem source = original.get(item.productId());
                 if (source == null || !seen.add(item.productId())) throw new AppBadException(messageService.getMessage("sale.quantity.invalid", language));
+                BigDecimal percent = item.discountPercent() == null ? BigDecimal.ZERO : item.discountPercent();
+                // Narxni bir marta chegiramiz. Eski so'rovlarda foiz yo'q va narx o'z holicha qoladi.
+                BigDecimal finalPrice = item.unitPrice().multiply(BigDecimal.ONE.subtract(percent.movePointLeft(2)))
+                        .setScale(3, java.math.RoundingMode.HALF_UP);
+                BigDecimal lineAmount = item.quantity().multiply(finalPrice);
+                BigDecimal discountAmount = item.quantity().multiply(item.unitPrice()).subtract(lineAmount);
                 lines.add(new InvoiceResponse.Item(item.productId(), source.getProductName(), item.quantity(), item.unitPrice(),
-                        item.quantity().multiply(item.unitPrice())));
+                        lineAmount, percent, discountAmount, finalPrice));
             }
             if (!seen.equals(original.keySet())) throw new AppBadException(messageService.getMessage("sale.quantity.invalid", language));
             lines.sort(Comparator.comparing(InvoiceResponse.Item::productId));
@@ -384,7 +390,8 @@ public class OrderSaleServiceImpl implements OrderSaleService {
         BigDecimal latitude = delivery && request.latitude() != null ? request.latitude().stripTrailingZeros() : null;
         SaleRequest canonical = new SaleRequest("", request.paymentMethod(), request.customerId(), request.buyerName().strip(),
                 request.buyerPhone(), request.deliveryMethod(), request.deliveryAddress(), longitude, latitude, request.attachmentId(),
-                request.items().stream().map(i -> new SaleRequest.Item(i.productId(), i.quantity().stripTrailingZeros(), i.unitPrice().stripTrailingZeros()))
+                request.items().stream().map(i -> new SaleRequest.Item(i.productId(), i.quantity().stripTrailingZeros(), i.unitPrice().stripTrailingZeros(),
+                                i.discountPercent() == null || i.discountPercent().signum() == 0 ? null : i.discountPercent().stripTrailingZeros()))
                         .sorted(Comparator.comparing(SaleRequest.Item::productId)).toList());
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(write(canonical).getBytes(StandardCharsets.UTF_8)));

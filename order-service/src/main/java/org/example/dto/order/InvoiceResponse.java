@@ -27,6 +27,11 @@ public record InvoiceResponse(String number,
                               BigDecimal totalAmount, Instant issuedAt, List<Item> items) {
 
     public record Item(Long productId, String productName, BigDecimal quantity,
-                       BigDecimal unitPrice, BigDecimal lineAmount) {
+                       BigDecimal unitPrice, BigDecimal lineAmount,
+                       BigDecimal discountPercent, BigDecimal discountAmount, BigDecimal finalUnitPrice) {
+        public Item(Long productId, String productName, BigDecimal quantity,
+                    BigDecimal unitPrice, BigDecimal lineAmount) {
+            this(productId, productName, quantity, unitPrice, lineAmount, null, null, null);
+        }
     }
 }

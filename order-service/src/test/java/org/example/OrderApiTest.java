@@ -326,11 +326,42 @@ class OrderApiTest {
         assertThat(invoice.path("companyName").asText()).isEqualTo("METAL SYSTEM");
         assertThat(invoice.path("totalAmount").decimalValue()).isEqualByComparingTo("15000");
         call(post(root(id)+"/complete-sale").content(sale),"seller",200);
+        call(post(root(id)+"/complete-sale").content(sale.replace("\"unitPrice\":15000", "\"unitPrice\":15000,\"discountPercent\":0")),"seller",200);
         verify(control,times(1)).complete(eq(id),any(), anyString());
         assertThat(data(call(get(root(id)+"/invoice"),"buyer",200))).isEqualTo(invoice);
         call(get(root(id)+"/invoice"),"stranger",403);
         call(post(root(id)+"/complete-sale").content(sale.replace("15000","16000")),"seller",409);
         assertThat(data(call(get(root(id)),"buyer",200)).path("status").asText()).isEqualTo("SHIPPED");
+    }
+
+    @Test void discountedSalePersistsFinalPriceAndRejectsChangedDiscountOnRetry() throws Exception {
+        long id = create("sale-discount", "2");
+        when(control.complete(eq(id), any(), anyString())).thenAnswer(c -> {
+            remoteStates.put(id, "COMMITTED");
+            return reservation(id);
+        });
+        var payload = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(salePayload("discount-key"));
+        var item = (com.fasterxml.jackson.databind.node.ObjectNode) payload.path("items").get(0);
+        item.put("discountPercent", 101);
+        call(post(root(id) + "/complete-sale").content(json.writeValueAsString(payload)), "seller", 400);
+        item.put("discountPercent", -1);
+        call(post(root(id) + "/complete-sale").content(json.writeValueAsString(payload)), "seller", 400);
+        item.put("discountPercent", 5);
+        String sale = json.writeValueAsString(payload);
+        var invoice = data(call(post(root(id) + "/complete-sale").content(sale), "seller", 200));
+        var line = invoice.path("items").get(0);
+        BigDecimal gross = line.path("quantity").decimalValue().multiply(line.path("unitPrice").decimalValue());
+        assertThat(line.path("discountPercent").decimalValue()).isEqualByComparingTo("5");
+        assertThat(line.path("discountAmount").decimalValue()).isEqualByComparingTo(gross.multiply(new BigDecimal("0.05")));
+        assertThat(invoice.path("totalAmount").decimalValue()).isEqualByComparingTo(gross.multiply(new BigDecimal("0.95")));
+        assertThat(data(call(get(root(id) + "/invoice"), "buyer", 200))).isEqualTo(invoice);
+        var order = data(call(get(root(id)), "buyer", 200));
+        assertThat(order.path("items").get(0).path("unitPrice").decimalValue())
+                .isEqualByComparingTo(line.path("finalUnitPrice").decimalValue());
+        call(post(root(id) + "/complete-sale").content(sale), "seller", 200);
+        item.put("discountPercent", 6);
+        call(post(root(id) + "/complete-sale").content(json.writeValueAsString(payload)), "seller", 409);
+        verify(control, times(1)).complete(eq(id), any(), anyString());
     }
 
     @Test void lostSaleResponseRetriesSavedIntentAndRejectsOrdinaryShipping() throws Exception {

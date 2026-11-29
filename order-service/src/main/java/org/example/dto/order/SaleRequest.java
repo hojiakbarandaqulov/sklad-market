@@ -30,6 +30,14 @@ public record SaleRequest(@NotBlank @Size(max = 128) String idempotencyKey,
 
     public record Item(@NotNull @Positive Long productId,
                        @NotNull @Positive @Digits(integer = 16, fraction = 3) BigDecimal quantity,
-                       @NotNull @Positive @Digits(integer = 16, fraction = 3) BigDecimal unitPrice) {
+                       @NotNull @Positive @Digits(integer = 16, fraction = 3) BigDecimal unitPrice,
+                       @JsonInclude(JsonInclude.Include.NON_NULL)
+                       @DecimalMin(value = "0", message = "{sale.discount.invalid}")
+                       @DecimalMax(value = "100", message = "{sale.discount.invalid}") @Digits(integer = 3, fraction = 2)
+                       @Schema(description = "Chegirma foizi. unitPrice chegirmagacha bo'lgan narx.", example = "5")
+                       BigDecimal discountPercent) {
+        public Item(Long productId, BigDecimal quantity, BigDecimal unitPrice) {
+            this(productId, quantity, unitPrice, null);
+        }
     }
 }
