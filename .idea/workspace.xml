@@ -8,15 +8,10 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="db21a683-eacb-49fd-afa4-a62f94ff9031" name="Changes" comment="company service add profile user">
-      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/order-service/src/main/java/org/example/dto/order/InvoiceResponse.java" beforeDir="false" afterPath="$PROJECT_DIR$/order-service/src/main/java/org/example/dto/order/InvoiceResponse.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/order-service/src/main/java/org/example/dto/order/SaleRequest.java" beforeDir="false" afterPath="$PROJECT_DIR$/order-service/src/main/java/org/example/dto/order/SaleRequest.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/order-service/src/main/java/org/example/service/impl/OrderSaleServiceImpl.java" beforeDir="false" afterPath="$PROJECT_DIR$/order-service/src/main/java/org/example/service/impl/OrderSaleServiceImpl.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/order-service/src/main/resources/messages/message.properties" beforeDir="false" afterPath="$PROJECT_DIR$/order-service/src/main/resources/messages/message.properties" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/order-service/src/main/resources/messages/message_en.properties" beforeDir="false" afterPath="$PROJECT_DIR$/order-service/src/main/resources/messages/message_en.properties" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/order-service/src/main/resources/messages/message_ru.properties" beforeDir="false" afterPath="$PROJECT_DIR$/order-service/src/main/resources/messages/message_ru.properties" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/order-service/src/main/resources/messages/message_uz.properties" beforeDir="false" afterPath="$PROJECT_DIR$/order-service/src/main/resources/messages/message_uz.properties" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/order-service/src/test/java/org/example/OrderApiTest.java" beforeDir="false" afterPath="$PROJECT_DIR$/order-service/src/test/java/org/example/OrderApiTest.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/product-service/src/main/java/org/example/service/impl/CatalogServiceImpl.java" beforeDir="false" afterPath="$PROJECT_DIR$/product-service/src/main/java/org/example/service/impl/CatalogServiceImpl.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/product-service/src/main/resources/messages/message_en.properties" beforeDir="false" afterPath="$PROJECT_DIR$/product-service/src/main/resources/messages/message_en.properties" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/product-service/src/main/resources/messages/message_ru.properties" beforeDir="false" afterPath="$PROJECT_DIR$/product-service/src/main/resources/messages/message_ru.properties" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/product-service/src/main/resources/messages/message_uz.properties" beforeDir="false" afterPath="$PROJECT_DIR$/product-service/src/main/resources/messages/message_uz.properties" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -180,61 +175,61 @@
   </component>
   <component name="NextEditCompletionFeaturesState">
     <decayedCancelled>
-      <entry key="MS100" value="1.0" />
-      <entry key="MS500" value="1.0000167209360733" />
-      <entry key="S2" value="1.0676010359154462" />
-      <entry key="S5" value="1.4505580796950466" />
-      <entry key="S10" value="2.0111524573304798" />
-      <entry key="S30" value="2.9978052766641268" />
-      <entry key="S60" value="3.447216455249384" />
-      <entry key="M2" value="4.130016015468584" />
-      <entry key="M5" value="7.212293076446696" />
-      <entry key="M10" value="10.790547731525834" />
-      <entry key="M15" value="13.320096932030433" />
-      <entry key="M30" value="19.33608354375492" />
-      <entry key="H1" value="27.10266868773805" />
-      <entry key="H2" value="35.79904667609999" />
-      <entry key="H4" value="48.71679184635736" />
-      <entry key="D1" value="144.79257595987505" />
-      <entry key="W1" value="227.82152826101196" />
+      <entry key="MS100" value="0.0" />
+      <entry key="MS500" value="2.159910947111711E-209" />
+      <entry key="S2" value="6.817245931319648E-53" />
+      <entry key="S5" value="1.3597124747458231E-21" />
+      <entry key="S10" value="3.697877306688508E-11" />
+      <entry key="S30" value="3.799697996029221E-4" />
+      <entry key="S60" value="0.02523180579330381" />
+      <entry key="M2" value="0.2497155965264739" />
+      <entry key="M5" value="2.0163285415169416" />
+      <entry key="M10" value="6.0893710211966185" />
+      <entry key="M15" value="9.664559036184018" />
+      <entry key="M30" value="17.744848265721576" />
+      <entry key="H1" value="27.619151816407985" />
+      <entry key="H2" value="38.14471062982824" />
+      <entry key="H4" value="52.24982382273753" />
+      <entry key="D1" value="149.61834428301802" />
+      <entry key="W1" value="233.55968775265728" />
     </decayedCancelled>
     <decayedSelected>
-      <entry key="MS100" value="0.0" />
-      <entry key="MS500" value="0.0" />
-      <entry key="S2" value="0.0" />
-      <entry key="S5" value="6.753427238736458E-281" />
-      <entry key="S10" value="1.2495854885286281E-140" />
-      <entry key="S30" value="5.987702337218376E-47" />
-      <entry key="S60" value="2.2389327954252986E-23" />
-      <entry key="M2" value="1.7329903078940284E-11" />
-      <entry key="M5" value="2.7486253017335954E-4" />
-      <entry key="M10" value="0.07155045623752919" />
-      <entry key="M15" value="0.4593542364263975" />
-      <entry key="M30" value="3.025605187136409" />
-      <entry key="H1" value="8.940704905434476" />
-      <entry key="H2" value="21.279696059547504" />
-      <entry key="H4" value="50.359218766853076" />
-      <entry key="D1" value="299.58562633883025" />
-      <entry key="W1" value="512.4059136309522" />
+      <entry key="MS100" value="1.0" />
+      <entry key="MS500" value="1.0" />
+      <entry key="S2" value="1.0001233478714513" />
+      <entry key="S5" value="1.0691842403870968" />
+      <entry key="S10" value="1.7102918510965472" />
+      <entry key="S30" value="5.60173753899641" />
+      <entry key="S60" value="9.424291908255539" />
+      <entry key="M2" value="13.937799295186164" />
+      <entry key="M5" value="21.658954054031973" />
+      <entry key="M10" value="27.902907178362945" />
+      <entry key="M15" value="31.211120828421038" />
+      <entry key="M30" value="37.00953138351294" />
+      <entry key="H1" value="44.70474503330346" />
+      <entry key="H2" value="57.96675909401733" />
+      <entry key="H4" value="87.32412087028965" />
+      <entry key="D1" value="337.1119044056145" />
+      <entry key="W1" value="551.8116152895944" />
     </decayedSelected>
     <decayedShown>
-      <entry key="MS100" value="0.9592641193252643" />
-      <entry key="MS500" value="0.9917333131698689" />
-      <entry key="S2" value="1.065380806591598" />
-      <entry key="S5" value="1.4493210965168986" />
-      <entry key="S10" value="2.0102636030754053" />
-      <entry key="S30" value="2.9973468902607268" />
-      <entry key="S60" value="3.4469381154046" />
-      <entry key="M2" value="4.129664640220535" />
-      <entry key="M5" value="7.211847562740886" />
-      <entry key="M10" value="10.861196392773229" />
-      <entry key="M15" value="13.777989843588566" />
-      <entry key="M30" value="22.35841644991134" />
-      <entry key="H1" value="36.03894885588855" />
-      <entry key="H2" value="57.07414265949281" />
-      <entry key="H4" value="99.07117246933142" />
-      <entry key="D1" value="444.37321062644935" />
-      <entry key="W1" value="740.226177799722" />
+      <entry key="MS100" value="8.187918056848081E-7" />
+      <entry key="MS500" value="0.06062261939635843" />
+      <entry key="S2" value="0.49627857442883033" />
+      <entry key="S5" value="0.8146025039896156" />
+      <entry key="S10" value="1.5312666389068266" />
+      <entry key="S30" value="5.466247829549707" />
+      <entry key="S60" value="9.341016496120647" />
+      <entry key="M2" value="14.08747735944426" />
+      <entry key="M5" value="23.588130509357665" />
+      <entry key="M10" value="33.928369749439845" />
+      <entry key="M15" value="40.82596124119468" />
+      <entry key="M30" value="54.72348856934943" />
+      <entry key="H1" value="72.3046825680389" />
+      <entry key="H2" value="96.09917325690986" />
+      <entry key="H4" value="139.56518651142412" />
+      <entry key="D1" value="486.7245930869352" />
+      <entry key="W1" value="785.3699396113752" />
     </decayedShown>
   </component>
   <component name="ProjectCodeStyleSettingsMigration">
@@ -248,110 +243,111 @@
     <option name="hideEmptyMiddlePackages" value="true" />
     <option name="showLibraryContents" value="true" />
   </component>
-  <component name="PropertiesComponent">{
-  &quot;keyToString&quot;: {
-    &quot;CidrDebugProfileConversion&quot;: &quot;true&quot;,
-    &quot;Docker.docker-compose.yml.minio: Compose Deployment.executor&quot;: &quot;Run&quot;,
-    &quot;Docker.docker-compouse.yml.skalad-market-user-db: Compose Deployment.executor&quot;: &quot;Run&quot;,
-    &quot;Docker.docker-compouse.yml: Compose Deployment.executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.Build api-gateway.executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.Build auth-service.executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.Build category-service.executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.Build chat-service.executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.Build company-servcie.executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.Build company-service.executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.Build discovery-service.executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.Build file-service.executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.Build lead-service.executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.Build notification-service.executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.Build product-service.executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.Build report-service.executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.Build reposrt-service.executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.Build user-service.executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.ChatCompanyOwnershipTest.executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.ChatCompanyOwnershipTest.sellerReopeningHiddenChatRestoresItInSellerList.executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.ai-service [build].executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.ai-service [clean].executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.ai-service [jar].executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.auth-service [build].executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.category-service [bootJar].executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.category-service [build].executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.category-service [clean].executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.category-service [jar].executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.company-service [build].executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.company-service [clean].executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.product-service [build].executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.sklad-jobs [bootJar].executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.sklad-jobs [build].executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.sklad-jobs [clean].executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.sklad-jobs [dependencies].executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.sklad-jobs [jar].executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.user-service [buildDependents].executor&quot;: &quot;Run&quot;,
-    &quot;Gradle.user-service [build].executor&quot;: &quot;Run&quot;,
-    &quot;HTTP Request.attach | #2.executor&quot;: &quot;Run&quot;,
-    &quot;HTTP Request.attach | attach upload.executor&quot;: &quot;Run&quot;,
-    &quot;HTTP Request.auth | #1.executor&quot;: &quot;Run&quot;,
-    &quot;HTTP Request.auth | #2.executor&quot;: &quot;Run&quot;,
-    &quot;HTTP Request.auth | #3.executor&quot;: &quot;Run&quot;,
-    &quot;HTTP Request.generated-requests | #47.executor&quot;: &quot;Run&quot;,
-    &quot;HTTP Request.generated-requests | #48.executor&quot;: &quot;Run&quot;,
-    &quot;HTTP Request.generated-requests | #49.executor&quot;: &quot;Run&quot;,
-    &quot;RequestMappingsPanelOrder0&quot;: &quot;0&quot;,
-    &quot;RequestMappingsPanelOrder1&quot;: &quot;1&quot;,
-    &quot;RequestMappingsPanelWidth0&quot;: &quot;75&quot;,
-    &quot;RequestMappingsPanelWidth1&quot;: &quot;75&quot;,
-    &quot;RunOnceActivity.MCP Project settings loaded&quot;: &quot;true&quot;,
-    &quot;RunOnceActivity.RadMigrateCodeStyle&quot;: &quot;true&quot;,
-    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
-    &quot;RunOnceActivity.cidr.known.project.marker&quot;: &quot;true&quot;,
-    &quot;RunOnceActivity.git.unshallow&quot;: &quot;true&quot;,
-    &quot;RunOnceActivity.go.formatter.settings.were.checked&quot;: &quot;true&quot;,
-    &quot;RunOnceActivity.go.migrated.go.modules.settings&quot;: &quot;true&quot;,
-    &quot;RunOnceActivity.readMode.enableVisualFormatting&quot;: &quot;true&quot;,
-    &quot;RunOnceActivity.typescript.service.memoryLimit.init&quot;: &quot;true&quot;,
-    &quot;SHARE_PROJECT_CONFIGURATION_FILES&quot;: &quot;true&quot;,
-    &quot;SHELLCHECK.PATH&quot;: &quot;C:\\Users\\User\\AppData\\Roaming\\JetBrains\\IntelliJIdea2026.2\\plugins\\Shell Script\\shellcheck.exe&quot;,
-    &quot;Spring Boot.ApiGatewayApplication.executor&quot;: &quot;Run&quot;,
-    &quot;Spring Boot.AuthServiceApplication.executor&quot;: &quot;Run&quot;,
-    &quot;Spring Boot.CategoryServiceApplication.executor&quot;: &quot;Run&quot;,
-    &quot;Spring Boot.ChatServiceApplication.executor&quot;: &quot;Run&quot;,
-    &quot;Spring Boot.CompanyServiceApplication.executor&quot;: &quot;Run&quot;,
-    &quot;Spring Boot.DiscoveryServiceApplication.executor&quot;: &quot;Run&quot;,
-    &quot;Spring Boot.FileServiceApplication.executor&quot;: &quot;Run&quot;,
-    &quot;Spring Boot.LeadServiceApplication.executor&quot;: &quot;Run&quot;,
-    &quot;Spring Boot.NotificationServiceApplication.executor&quot;: &quot;Run&quot;,
-    &quot;Spring Boot.ProductServiceApplication.executor&quot;: &quot;Run&quot;,
-    &quot;Spring Boot.ReportServiceApplication.executor&quot;: &quot;Run&quot;,
-    &quot;Spring Boot.UserServiceApplication.executor&quot;: &quot;Run&quot;,
-    &quot;cidr.known.project.marker&quot;: &quot;true&quot;,
-    &quot;codeWithMe.voiceChat.enabledByDefault&quot;: &quot;false&quot;,
-    &quot;extract.method.default.visibility&quot;: &quot;private&quot;,
-    &quot;git-widget-placeholder&quot;: &quot;main&quot;,
-    &quot;go.import.settings.migrated&quot;: &quot;true&quot;,
-    &quot;ignore.virus.scanning.warn.message&quot;: &quot;true&quot;,
-    &quot;jdk.selected.JAVA_MODULE&quot;: &quot;17&quot;,
-    &quot;kotlin-language-version-configured&quot;: &quot;true&quot;,
-    &quot;last_opened_file_path&quot;: &quot;D:/JavaProject/Microservice/Skalad-market/company-service/src/main/java/org/example/dto/orderInternal&quot;,
-    &quot;node.js.detected.package.eslint&quot;: &quot;true&quot;,
-    &quot;node.js.detected.package.jshint&quot;: &quot;true&quot;,
-    &quot;node.js.detected.package.tslint&quot;: &quot;true&quot;,
-    &quot;node.js.selected.package.eslint&quot;: &quot;(autodetect)&quot;,
-    &quot;node.js.selected.package.jshint&quot;: &quot;&quot;,
-    &quot;node.js.selected.package.tslint&quot;: &quot;(autodetect)&quot;,
-    &quot;nodejs_package_manager_path&quot;: &quot;npm&quot;,
-    &quot;project.structure.last.edited&quot;: &quot;Modules&quot;,
-    &quot;project.structure.proportion&quot;: &quot;0.15&quot;,
-    &quot;project.structure.side.proportion&quot;: &quot;0.2&quot;,
-    &quot;run.configurations.included.in.services&quot;: &quot;true&quot;,
-    &quot;settings.editor.selected.configurable&quot;: &quot;vcs.Git&quot;,
-    &quot;vue.rearranger.settings.migration&quot;: &quot;true&quot;
+  <component name="PropertiesComponent"><![CDATA[{
+  "keyToString": {
+    "CidrDebugProfileConversion": "true",
+    "Docker.docker-compose.yml.minio: Compose Deployment.executor": "Run",
+    "Docker.docker-compouse.yml.skalad-market-user-db: Compose Deployment.executor": "Run",
+    "Docker.docker-compouse.yml: Compose Deployment.executor": "Run",
+    "Gradle.Build api-gateway.executor": "Run",
+    "Gradle.Build auth-service.executor": "Run",
+    "Gradle.Build category-service.executor": "Run",
+    "Gradle.Build chat-service.executor": "Run",
+    "Gradle.Build company-servcie.executor": "Run",
+    "Gradle.Build company-service.executor": "Run",
+    "Gradle.Build discovery-service.executor": "Run",
+    "Gradle.Build file-service.executor": "Run",
+    "Gradle.Build lead-service.executor": "Run",
+    "Gradle.Build notification-service.executor": "Run",
+    "Gradle.Build product-service.executor": "Run",
+    "Gradle.Build report-service.executor": "Run",
+    "Gradle.Build reposrt-service.executor": "Run",
+    "Gradle.Build user-service.executor": "Run",
+    "Gradle.ChatCompanyOwnershipTest.executor": "Run",
+    "Gradle.ChatCompanyOwnershipTest.sellerReopeningHiddenChatRestoresItInSellerList.executor": "Run",
+    "Gradle.ai-service [build].executor": "Run",
+    "Gradle.ai-service [clean].executor": "Run",
+    "Gradle.ai-service [jar].executor": "Run",
+    "Gradle.auth-service [build].executor": "Run",
+    "Gradle.category-service [bootJar].executor": "Run",
+    "Gradle.category-service [build].executor": "Run",
+    "Gradle.category-service [clean].executor": "Run",
+    "Gradle.category-service [jar].executor": "Run",
+    "Gradle.company-service [build].executor": "Run",
+    "Gradle.company-service [clean].executor": "Run",
+    "Gradle.product-service [build].executor": "Run",
+    "Gradle.sklad-jobs [bootJar].executor": "Run",
+    "Gradle.sklad-jobs [build].executor": "Run",
+    "Gradle.sklad-jobs [clean].executor": "Run",
+    "Gradle.sklad-jobs [dependencies].executor": "Run",
+    "Gradle.sklad-jobs [jar].executor": "Run",
+    "Gradle.user-service [buildDependents].executor": "Run",
+    "Gradle.user-service [build].executor": "Run",
+    "HTTP Request.attach | #2.executor": "Run",
+    "HTTP Request.attach | attach upload.executor": "Run",
+    "HTTP Request.auth | #1.executor": "Run",
+    "HTTP Request.auth | #2.executor": "Run",
+    "HTTP Request.auth | #3.executor": "Run",
+    "HTTP Request.generated-requests | #47.executor": "Run",
+    "HTTP Request.generated-requests | #48.executor": "Run",
+    "HTTP Request.generated-requests | #49.executor": "Run",
+    "HTTP Request.http | #1.executor": "Run",
+    "RequestMappingsPanelOrder0": "0",
+    "RequestMappingsPanelOrder1": "1",
+    "RequestMappingsPanelWidth0": "75",
+    "RequestMappingsPanelWidth1": "75",
+    "RunOnceActivity.MCP Project settings loaded": "true",
+    "RunOnceActivity.RadMigrateCodeStyle": "true",
+    "RunOnceActivity.ShowReadmeOnStart": "true",
+    "RunOnceActivity.cidr.known.project.marker": "true",
+    "RunOnceActivity.git.unshallow": "true",
+    "RunOnceActivity.go.formatter.settings.were.checked": "true",
+    "RunOnceActivity.go.migrated.go.modules.settings": "true",
+    "RunOnceActivity.readMode.enableVisualFormatting": "true",
+    "RunOnceActivity.typescript.service.memoryLimit.init": "true",
+    "SHARE_PROJECT_CONFIGURATION_FILES": "true",
+    "SHELLCHECK.PATH": "C:\\Users\\User\\AppData\\Roaming\\JetBrains\\IntelliJIdea2026.2\\plugins\\Shell Script\\shellcheck.exe",
+    "Spring Boot.ApiGatewayApplication.executor": "Run",
+    "Spring Boot.AuthServiceApplication.executor": "Run",
+    "Spring Boot.CategoryServiceApplication.executor": "Run",
+    "Spring Boot.ChatServiceApplication.executor": "Run",
+    "Spring Boot.CompanyServiceApplication.executor": "Run",
+    "Spring Boot.DiscoveryServiceApplication.executor": "Run",
+    "Spring Boot.FileServiceApplication.executor": "Run",
+    "Spring Boot.LeadServiceApplication.executor": "Run",
+    "Spring Boot.NotificationServiceApplication.executor": "Run",
+    "Spring Boot.ProductServiceApplication.executor": "Run",
+    "Spring Boot.ReportServiceApplication.executor": "Run",
+    "Spring Boot.UserServiceApplication.executor": "Run",
+    "cidr.known.project.marker": "true",
+    "codeWithMe.voiceChat.enabledByDefault": "false",
+    "extract.method.default.visibility": "private",
+    "git-widget-placeholder": "main",
+    "go.import.settings.migrated": "true",
+    "ignore.virus.scanning.warn.message": "true",
+    "jdk.selected.JAVA_MODULE": "17",
+    "kotlin-language-version-configured": "true",
+    "last_opened_file_path": "D:/JavaProject/Microservice/Skalad-market/company-service/src/main/java/org/example/dto/orderInternal",
+    "node.js.detected.package.eslint": "true",
+    "node.js.detected.package.jshint": "true",
+    "node.js.detected.package.tslint": "true",
+    "node.js.selected.package.eslint": "(autodetect)",
+    "node.js.selected.package.jshint": "",
+    "node.js.selected.package.tslint": "(autodetect)",
+    "nodejs_package_manager_path": "npm",
+    "project.structure.last.edited": "Modules",
+    "project.structure.proportion": "0.15",
+    "project.structure.side.proportion": "0.2",
+    "run.configurations.included.in.services": "true",
+    "settings.editor.selected.configurable": "vcs.Git",
+    "vue.rearranger.settings.migration": "true"
   },
-  &quot;keyToStringList&quot;: {
-    &quot;DatabaseDriversLRU&quot;: [
-      &quot;postgresql&quot;
+  "keyToStringList": {
+    "DatabaseDriversLRU": [
+      "postgresql"
     ]
   }
-}</component>
+}]]></component>
   <component name="ReactorSettings">
     <option name="notificationShown" value="true" />
   </component>
@@ -384,7 +380,20 @@
       <recent name="org.example.dto" />
     </key>
   </component>
-  <component name="RunManager" selected="Gradle.ChatCompanyOwnershipTest">
+  <component name="RunDashboard">
+    <option name="configurationStatuses">
+      <map>
+        <entry key="HttpClient.HttpRequestRunConfigurationType">
+          <value>
+            <map>
+              <entry key="http | #1" value="STOPPED" />
+            </map>
+          </value>
+        </entry>
+      </map>
+    </option>
+  </component>
+  <component name="RunManager" selected="HTTP Request.http | #1">
     <configuration default="true" type="docker-deploy" factoryName="docker-compose.yml" temporary="true">
       <deployment type="docker-compose.yml">
         <settings />
@@ -445,31 +454,6 @@
       <GradleCoverageDisabled>false</GradleCoverageDisabled>
       <method v="2" />
     </configuration>
-    <configuration name="sklad-jobs [bootJar]" type="GradleRunConfiguration" factoryName="Gradle" temporary="true">
-      <ExternalSystemSettings>
-        <option name="executionName" />
-        <option name="externalProjectPath" value="$PROJECT_DIR$/sklad-jobs" />
-        <option name="externalSystemIdString" value="GRADLE" />
-        <option name="scriptParameters" />
-        <option name="taskDescriptions">
-          <list />
-        </option>
-        <option name="taskNames">
-          <list>
-            <option value="bootJar" />
-          </list>
-        </option>
-        <option name="vmOptions" />
-      </ExternalSystemSettings>
-      <ExternalSystemDebugServerProcess>true</ExternalSystemDebugServerProcess>
-      <ExternalSystemReattachDebugProcess>true</ExternalSystemReattachDebugProcess>
-      <ExternalSystemDebugDisabled>false</ExternalSystemDebugDisabled>
-      <DebugAllEnabled>false</DebugAllEnabled>
-      <RunAsTest>false</RunAsTest>
-      <GradleProfilingDisabled>false</GradleProfilingDisabled>
-      <GradleCoverageDisabled>false</GradleCoverageDisabled>
-      <method v="2" />
-    </configuration>
     <configuration name="sklad-jobs [build]" type="GradleRunConfiguration" factoryName="Gradle" temporary="true">
       <ExternalSystemSettings>
         <option name="executionName" />
@@ -518,6 +502,9 @@
       <RunAsTest>false</RunAsTest>
       <GradleProfilingDisabled>false</GradleProfilingDisabled>
       <GradleCoverageDisabled>false</GradleCoverageDisabled>
+      <method v="2" />
+    </configuration>
+    <configuration name="http | #1" type="HttpClient.HttpRequestRunConfigurationType" factoryName="HTTP Request" temporary="true" nameIsGenerated="true" path="$PROJECT_DIR$/product-service/src/main/resources/http.http" executionIdentifier="#1" runType="Run single request">
       <method v="2" />
     </configuration>
     <configuration name="AiServiceApplication" type="SpringBootApplicationConfigurationType" factoryName="Spring Boot" nameIsGenerated="true">
@@ -675,11 +662,11 @@
     </configuration>
     <recent_temporary>
       <list>
+        <item itemvalue="HTTP Request.http | #1" />
         <item itemvalue="Gradle.ChatCompanyOwnershipTest" />
         <item itemvalue="Gradle.ChatCompanyOwnershipTest.sellerReopeningHiddenChatRestoresItInSellerList" />
         <item itemvalue="Gradle.sklad-jobs [dependencies]" />
         <item itemvalue="Gradle.sklad-jobs [build]" />
-        <item itemvalue="Gradle.sklad-jobs [bootJar]" />
       </list>
     </recent_temporary>
   </component>

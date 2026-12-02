@@ -24,6 +24,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -293,6 +294,7 @@ public class CatalogServiceImpl implements CatalogService {
 
     @Override
     public PageImpl<ProductResponse> getProductFilterPrice(BigDecimal fromPrice, BigDecimal toPrice, Pageable pageable) {
+
         Page<Product> products = productRepository.findByPrice(fromPrice, toPrice, pageable);
 
         List<ProductResponse> responses = products.getContent()
@@ -330,8 +332,11 @@ public class CatalogServiceImpl implements CatalogService {
             int page, int perPage) {
         validatePagination(page, perPage);
 
-        if (fromPrice.compareTo(BigDecimal.ZERO) < 0 || toPrice.compareTo(BigDecimal.ZERO) < 0) {
+        if (fromPrice != null && fromPrice.compareTo(BigDecimal.ZERO) < 0 || toPrice != null && toPrice.compareTo(BigDecimal.ZERO) < 0) {
             throw new AppBadException(resourceBundleService.getMessage("prices.negative", language));
+        }
+        if (fromPrice != null && toPrice != null && fromPrice.compareTo(toPrice) > 0) {
+            throw new AppBadException(resourceBundleService.getMessage("prices.range.invalid", language));
         }
 
         // Bosh sahifaga faqat tasdiqlangan, faol mahsulotlar chiqadi.
@@ -364,11 +369,17 @@ public class CatalogServiceImpl implements CatalogService {
         spec = spec.and((root, query, criteriaBuilder) ->
                 criteriaBuilder.between(root.<BigDecimal>get("price"), fromPrice, toPrice));
 
-        spec = spec.and((root, query, cb) ->
-                cb.greaterThanOrEqualTo(root.<BigDecimal>get("price"), fromPrice));
+        if (fromPrice != null) {
+            spec = spec.and((root, query, cb) ->
+                    cb.greaterThanOrEqualTo(
+                            root.<BigDecimal>get("price"), fromPrice));
+        }
 
-        spec = spec.and((root, query, cb) ->
-                cb.lessThanOrEqualTo(root.<BigDecimal>get("price"), toPrice));
+        if (toPrice != null) {
+            spec = spec.and((root, query, cb) ->
+                    cb.lessThanOrEqualTo(
+                            root.<BigDecimal>get("price"), toPrice));
+        }
 
         Sort sort = switch (tab) {
             case FOR_YOU -> Sort.by(Sort.Direction.DESC, "createdAt");
