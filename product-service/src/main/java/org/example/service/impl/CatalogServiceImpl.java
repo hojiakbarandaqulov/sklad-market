@@ -366,8 +366,6 @@ public class CatalogServiceImpl implements CatalogService {
                     root.get("priceType").in(PriceType.FIXED, PriceType.FROM_PRICE)
             ));
         }
-        spec = spec.and((root, query, criteriaBuilder) ->
-                criteriaBuilder.between(root.<BigDecimal>get("price"), fromPrice, toPrice));
 
         if (fromPrice != null) {
             spec = spec.and((root, query, cb) ->
