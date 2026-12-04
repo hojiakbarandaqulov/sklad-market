@@ -4,6 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.example.dto.product.ProductResponse;
 import org.example.dto.product.ProductSearchResponse;
 
 import java.util.List;

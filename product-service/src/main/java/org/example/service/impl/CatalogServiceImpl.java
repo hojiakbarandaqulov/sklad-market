@@ -395,6 +395,35 @@ public class CatalogServiceImpl implements CatalogService {
         return ServiceHelper.toPagedResponse(result);
     }
 
+    @Override
+    public PageImpl<ProductResponse> discountsProducts(CatalogSaleType saleType, AppLanguage language, int page, int perPage) {
+        validatePagination(page, perPage);
+
+        Specification<Product> spec = (root, query, cb) -> cb.and(
+                cb.greaterThan(root.get("discountPercent"), 0),
+                cb.equal(root.get("moderationStatus"), ProductModerationStatus.APPROVED),
+                cb.isTrue(root.get("isActive")),
+                cb.isNull(root.get("deletedAt")),
+                cb.greaterThan(root.<BigDecimal>get("price"), BigDecimal.ZERO),
+                root.get("priceType").in(PriceType.FIXED, PriceType.FROM_PRICE)
+        );
+        if (saleType != null) {
+            String field = saleType == CatalogSaleType.WHOLESALE
+                    ? "wholeSale"
+                    : "retail";
+
+            spec = spec.and((root, query, cb) ->
+                    cb.isTrue(root.<Boolean>get(field)));
+        }
+        Pageable pageable = PageRequest.of(page - 1, perPage, Sort.by(Sort.Direction.DESC, "id"));
+        Page<Product> response = productRepository.findAll(spec, pageable);
+        List<ProductResponse> responseList =
+                response.stream()
+                        .map(productService::toResponse)
+                        .toList();
+        return new PageImpl<>(responseList, pageable, response.getTotalElements());
+    }
+
     private ProductDto toPopularProductResponse(Product p) {
         ProductDto res = new ProductDto();
         res.setId(p.getId());
