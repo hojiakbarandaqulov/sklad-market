@@ -15,6 +15,9 @@ public class ChatThreadResponse {
     @JsonProperty("other_party")
     private ChatParticipantResponse otherParty;
 
+    /** Ism yonida ko'rsatiladigan sotuvchi kompaniya. */
+    private ChatCompanyResponse company;
+
     /** Chatdagi eng oxirgi xabar. Xabar bo'lmasa null qaytadi. */
     @JsonProperty("last_message")
     private ChatLastMessageResponse lastMessage;
