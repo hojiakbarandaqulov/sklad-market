@@ -90,11 +90,15 @@ public class ChatServiceImpl implements ChatService {
                 .thenComparing(ChatThread::getModifiedDate, Comparator.nullsLast(Comparator.reverseOrder()))
                 .thenComparing(ChatThread::getId, Comparator.reverseOrder()));
 
-        List<ChatThreadResponse> responses = uniqueThreads.stream()
-                .map(thread -> toThreadResponse(thread, resolveParticipantType(currentUserId, thread)))
+        // Faqat so'ralgan sahifani boyitamiz. Bir kompaniya uchun internal API bir marta chaqiriladi.
+        PagedResponse<ChatThread> paged = ServiceHelper.toPagedResponse(uniqueThreads, page, perPage);
+        Map<Long, CompanySummaryResponse> companySummaries = new HashMap<>();
+        List<ChatThreadResponse> responses = paged.getItems().stream()
+                .map(thread -> toThreadResponse(thread, resolveParticipantType(currentUserId, thread),
+                        companySummaries.computeIfAbsent(thread.getSellerCompanyId(), companyClient::getSummary)))
                 .toList();
 
-        return ServiceHelper.toPagedResponse(responses, page, perPage);
+        return new PagedResponse<>(responses, paged.getMeta());
     }
 
     @Override
@@ -356,37 +360,36 @@ public class ChatServiceImpl implements ChatService {
                 .thenComparing(ChatThread::getId, Comparator.reverseOrder()));
         // Page first: enrich only the requested jobs, and never fetch product summaries.
         PagedResponse<ChatThread> paged = ServiceHelper.toPagedResponse(ordered, page, perPage);
+        Map<Long, CompanySummaryResponse> companySummaries = new HashMap<>();
         List<ChatThreadResponse> responses = paged.getItems().stream()
                 .map(thread -> toThreadResponse(thread,
                         userId.equals(thread.getBuyerId()) ? ChatParticipantType.BUYER : ChatParticipantType.SELLER,
-                        false))
+                        companySummaries.computeIfAbsent(thread.getSellerCompanyId(), companyClient::getSummary)))
                 .toList();
         return new PagedResponse<>(responses, paged.getMeta());
     }
 
-    private ChatThreadResponse toThreadResponse(ChatThread thread, ChatParticipantType participantType) {
-        return toThreadResponse(thread, participantType, true);
-    }
-
-    private ChatThreadResponse toThreadResponse(ChatThread thread, ChatParticipantType participantType, boolean includeProduct) {
+    private ChatThreadResponse toThreadResponse(ChatThread thread, ChatParticipantType participantType,
+                                                CompanySummaryResponse company) {
         ChatMessage lastMessage = chatMessageRepository.findFirstByThread_IdAndDeletedFalseOrderByIdDesc(thread.getId()).orElse(null);
         long unreadCount = participantType == ChatParticipantType.BUYER
                 ? chatMessageRepository.countByThread_IdAndDeletedFalseAndSenderTypeAndBuyerReadAtIsNull(thread.getId(), ChatParticipantType.SELLER)
                 : chatMessageRepository.countByThread_IdAndDeletedFalseAndSenderTypeAndSellerReadAtIsNull(thread.getId(), ChatParticipantType.BUYER);
 
-        return chatMapper.toThreadResponse(
+        ChatThreadResponse response = chatMapper.toThreadResponse(
                 thread,
-                resolveOtherParty(thread, participantType),
+                resolveOtherParty(thread, participantType, company),
                 lastMessage == null ? null : toLastMessageResponse(lastMessage),
                 unreadCount,
                 null
-//                includeProduct && thread.getApplicationId() == null ? resolveProduct(thread.getProductId()) : null
         );
+        response.setCompany(chatMapper.toCompanyResponse(company));
+        return response;
     }
 
-    private ChatParticipantResponse resolveOtherParty(ChatThread thread, ChatParticipantType participantType) {
+    private ChatParticipantResponse resolveOtherParty(ChatThread thread, ChatParticipantType participantType,
+                                                      CompanySummaryResponse company) {
         if (participantType == ChatParticipantType.BUYER) {
-            CompanySummaryResponse company = companyClient.getSummary(thread.getSellerCompanyId());
             return chatMapper.toCompanyParticipant(company);
         }
 
