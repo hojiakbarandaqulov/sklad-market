@@ -23,10 +23,77 @@ public record SaleRequest(@NotBlank @Size(max = 128) String idempotencyKey,
                           BigDecimal latitude,
 
                           @Size(max = 255) String attachmentId,
-                          @NotEmpty @Size(max = 100) List<@NotNull @Valid Item> items) {
+                          @NotEmpty @Size(max = 100) List<@NotNull @Valid Item> items,
+
+                          // MAHSULOTLAR QQS'I. Kiritilgan unitPrice narxlariga QQS qanday qo'llanishini bildiradi.
+                          @JsonInclude(JsonInclude.Include.NON_NULL)
+                          @Schema(description = "Mahsulot QQS holati: INCLUDED, EXCLUDED yoki NONE.")
+                          VatMode vatMode,
+
+                          // QQS stavkasi foizda beriladi. QQS summasini backend hisoblaydi.
+                          @JsonInclude(JsonInclude.Include.NON_NULL)
+                          @DecimalMin("0") @DecimalMax("100") @Digits(integer = 3, fraction = 2)
+                          @Schema(description = "Mahsulotlar uchun QQS foizi. Amaldagi stavka sotuv shartlariga ko'ra belgilanadi.")
+                          BigDecimal vatRate,
+
+                          // YETKAZISH HAQI. INCLUDED bo'lsa narx ichida, EXTRA bo'lsa alohida qo'shiladi.
+                          @JsonInclude(JsonInclude.Include.NON_NULL)
+                          @Schema(description = "Yetkazish haqining mahsulot narxiga nisbatan holati.")
+                          DeliveryPriceMode deliveryPriceMode,
+
+                          // Shu sotuv valyutasidagi yetkazish narxi. QQS holati deliveryVatMode orqali belgilanadi.
+                          // Narx ichida bo'lsa ko'rsatiladigan ma'lumot, EXTRA bo'lsa to'lovga qo'shiladigan haq.
+                          @JsonInclude(JsonInclude.Include.NON_NULL)
+                          @DecimalMin("0") @Digits(integer = 16, fraction = 3)
+                          @Schema(description = "Yetkazish summasi. INCLUDED holatida jami to'lovga qayta qo'shilmaydi.")
+                          BigDecimal deliveryAmount,
+
+                          // ALOHIDA YETKAZISH HAQINING QQS'I. Mahsulot QQS'idan farq qilishi mumkin.
+                          @JsonInclude(JsonInclude.Include.NON_NULL)
+                          @Schema(description = "EXTRA yetkazish haqiga QQS qo'llanish holati.")
+                          VatMode deliveryVatMode,
+
+                          // Alohida yetkazish haqining QQS foizi. Uning soliq summasini ham backend hisoblaydi.
+                          @JsonInclude(JsonInclude.Include.NON_NULL)
+                          @DecimalMin("0") @DecimalMax("100") @Digits(integer = 3, fraction = 2)
+                          @Schema(description = "EXTRA yetkazish haqining QQS foizi.")
+                          BigDecimal deliveryVatRate,
+
+                          // AVTOMOBIL. Yetkazuvchi mashinaning davlat raqami; hali belgilanmagan bo'lsa yuborilmaydi.
+                          @JsonInclude(JsonInclude.Include.NON_NULL)
+                          @Size(max = 32)
+                          @Schema(description = "Yetkazuvchi avtomobilning davlat raqami.", example = "01 A 123 BC")
+                          String vehicleNumber) {
+
+    // Eski servis chaqiruvlari uchun. Yangi maydonlarning null qiymati hali ma'lumot berilmaganini bildiradi.
+    public SaleRequest(String idempotencyKey, PaymentMethod paymentMethod, Long customerId,
+                       String buyerName, String buyerPhone, DeliveryMethod deliveryMethod,
+                       String deliveryAddress, BigDecimal longitude, BigDecimal latitude,
+                       String attachmentId, List<Item> items) {
+        this(idempotencyKey, paymentMethod, customerId, buyerName, buyerPhone, deliveryMethod,
+                deliveryAddress, longitude, latitude, attachmentId, items,
+                null, null, null, null, null, null, null);
+    }
+
     public enum PaymentMethod {CASH, CASHLESS, TRANSFER, CREDIT}
 
     public enum DeliveryMethod {PICKUP, DELIVERY}
+
+    public enum VatMode {
+        // QQS kiritilgan narx ichida. Soliq summasi shu narxdan ajratib ko'rsatiladi.
+        INCLUDED,
+        // Kiritilgan narx QQSsiz. Hisoblangan soliq narx ustiga qo'shiladi.
+        EXCLUDED,
+        // Ushbu summa uchun QQS qo'llanmaydi.
+        NONE
+    }
+
+    public enum DeliveryPriceMode {
+        // Yetkazish haqi mahsulot narxining ichida, jami summaga takror qo'shilmaydi.
+        INCLUDED,
+        // Yetkazish haqi mahsulotlar summasiga alohida qo'shiladi.
+        EXTRA
+    }
 
     public record Item(@NotNull @Positive Long productId,
                        @NotNull @Positive @Digits(integer = 16, fraction = 3) BigDecimal quantity,

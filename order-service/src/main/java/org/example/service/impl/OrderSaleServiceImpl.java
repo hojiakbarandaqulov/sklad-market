@@ -82,9 +82,13 @@ public class OrderSaleServiceImpl implements OrderSaleService {
         }
         if (available == null || available.size() != response.items().size()
                 || !new HashSet<>(available.stream().map(ControlClient.Availability::productId).toList())
-                .equals(new HashSet<>(response.items().stream().map(OrderResponse.Item::productId).toList())))
+                .equals(new HashSet<>(response.items().stream().map(OrderResponse.Item::productId).toList()))) {
             throw new AppServiceUnavailableException(messageService.getMessage("order.dependency.unavailable", language), "operation=control.availability failure=invalid_response");
-        SaleCustomerClient.Customer customer = customerId == null ? null : customer(customerId, order.getCompanyId(), auth, language);
+        }
+        SaleCustomerClient.Customer customer = null;
+        if (customerId != null) {
+            customer = customer(customerId, order.getCompanyId(), auth, language);
+        }
         return new CheckoutResponse(response, available, List.of(SaleRequest.PaymentMethod.values()), customer);
     }
 
@@ -92,6 +96,7 @@ public class OrderSaleServiceImpl implements OrderSaleService {
     public InvoiceResponse complete(Long id, SaleRequest request, String auth, AppLanguage language) {
         Order order = authorized(id, true, language);
         validateDelivery(request, language);
+        validateSaleAmounts(request, language);
         String requestHash = createRequestHash(request);
         if (needsSalePlan(id, request.idempotencyKey(), requestHash, language)) {
             OrderResponse current = orderService.get(id, language);
@@ -167,9 +172,12 @@ public class OrderSaleServiceImpl implements OrderSaleService {
         return tx.execute(status -> {
             Order order = lock(id, language);
             OrderInvoice plan = invoices.findById(id).orElseThrow(() -> new AppNotFoundException(messageService.getMessage("sale.invoice.missing", language)));
-            if ("ISSUED".equals(plan.getStatus())) return read(plan.getPayload());
-            if (!"PENDING".equals(plan.getStatus()) || order.getStatus() != OrderStatus.FINALIZING)
+            if ("ISSUED".equals(plan.getStatus())) {
+                return read(plan.getPayload());
+            }
+            if (!"PENDING".equals(plan.getStatus()) || order.getStatus() != OrderStatus.FINALIZING) {
                 throw new AppConflictException(messageService.getMessage("sale.state.invalid", language));
+            }
             InvoiceResponse invoice = read(plan.getPayload());
             ControlClient.Envelope response;
             try {
@@ -186,11 +194,16 @@ public class OrderSaleServiceImpl implements OrderSaleService {
                 throw unavailable("control.complete", ex, language);
             }
             if (response == null || !response.success() || response.data() == null
-                    || !id.equals(response.data().orderId()) || !order.getCompanyId().equals(response.data().companyId()))
+                    || !id.equals(response.data().orderId()) || !order.getCompanyId().equals(response.data().companyId())) {
                 throw new AppServiceUnavailableException(messageService.getMessage("order.dependency.unavailable", language), "operation=control.complete failure=invalid_response");
+            }
             if (!"COMMITTED".equals(response.data().status())) {
                 plan.setStatus("FAILED");
-                order.setStatus("EXPIRED".equals(response.data().status()) ? OrderStatus.EXPIRED : OrderStatus.CANCELLED);
+                if ("EXPIRED".equals(response.data().status())) {
+                    order.setStatus(OrderStatus.EXPIRED);
+                } else {
+                    order.setStatus(OrderStatus.CANCELLED);
+                }
                 return null;
             }
             applyCompletedSale(order, invoice, response.data().id());
@@ -207,7 +220,11 @@ public class OrderSaleServiceImpl implements OrderSaleService {
         for (OrderItem item : order.getItems()) {
             InvoiceResponse.Item sold = soldItems.get(item.getProductId());
             item.setQuantity(sold.quantity());
-            item.setUnitPrice(sold.finalUnitPrice() == null ? sold.unitPrice() : sold.finalUnitPrice());
+            BigDecimal unitPrice = sold.unitPrice();
+            if (sold.finalUnitPrice() != null) {
+                unitPrice = sold.finalUnitPrice();
+            }
+            item.setUnitPrice(unitPrice);
             item.setLineAmount(sold.lineAmount());
         }
         Instant completedAt = clock.instant();
@@ -251,6 +268,57 @@ public class OrderSaleServiceImpl implements OrderSaleService {
         }
     }
 
+    // Sotuv boshlanishidan oldin bir-biriga zid QQS va yetkazish sozlamalarini tekshiramiz.
+    private void validateSaleAmounts(SaleRequest request, AppLanguage language) {
+        validateVat(request.vatMode(), request.vatRate(), language);
+        validateVat(request.deliveryVatMode(), request.deliveryVatRate(), language);
+        if (request.deliveryMethod() == SaleRequest.DeliveryMethod.PICKUP) {
+            if (request.deliveryPriceMode() != null || request.deliveryAmount() != null
+                    || request.deliveryVatMode() != null || request.deliveryVatRate() != null
+                    || !blank(request.vehicleNumber())) {
+                throw new AppBadException(messageService.getMessage("sale.delivery.pricing.invalid", language));
+            }
+            return;
+        }
+        if (request.deliveryAmount() != null && request.deliveryPriceMode() == null) {
+            throw new AppBadException(messageService.getMessage("sale.delivery.pricing.invalid", language));
+        }
+        if (request.deliveryPriceMode() == SaleRequest.DeliveryPriceMode.EXTRA
+                && request.deliveryAmount() == null) {
+            throw new AppBadException(messageService.getMessage("sale.delivery.pricing.invalid", language));
+        }
+        // Narx ichidagi yetkazish uchun alohida QQS hisoblanmaydi.
+        if (request.deliveryPriceMode() != SaleRequest.DeliveryPriceMode.EXTRA
+                && (request.deliveryVatMode() != null || request.deliveryVatRate() != null)) {
+            throw new AppBadException(messageService.getMessage("sale.delivery.pricing.invalid", language));
+        }
+    }
+
+    private void validateVat(SaleRequest.VatMode mode, BigDecimal rate, AppLanguage language) {
+        if (mode == null || mode == SaleRequest.VatMode.NONE) {
+            if (rate != null && rate.signum() != 0) {
+                throw new AppBadException(messageService.getMessage("sale.vat.invalid", language));
+            }
+            return;
+        }
+        // Nol stavka ham mumkin, lekin stavka aniq yuborilishi kerak.
+        if (rate == null || rate.signum() < 0 || rate.compareTo(new BigDecimal("100")) > 0) {
+            throw new AppBadException(messageService.getMessage("sale.vat.invalid", language));
+        }
+    }
+
+    private BigDecimal vatAmount(BigDecimal amount, SaleRequest.VatMode mode, BigDecimal rate) {
+        // Eski so'rovlarda mode yo'q. Ularga yangi soliq qo'shilmaydi.
+        if (mode == null || mode == SaleRequest.VatMode.NONE) {
+            return BigDecimal.ZERO;
+        }
+        if (mode == SaleRequest.VatMode.INCLUDED) {
+            return amount.multiply(rate).divide(new BigDecimal("100").add(rate),
+                    3, java.math.RoundingMode.HALF_UP);
+        }
+        return amount.multiply(rate).movePointLeft(2).setScale(3, java.math.RoundingMode.HALF_UP);
+    }
+
     private void applyDelivery(Order order, InvoiceResponse invoice) {
         String address = OrderRequestUtils.normalizeText(invoice.deliveryAddress());
         if (invoice.longitude() != null && invoice.latitude() != null) {
@@ -264,10 +332,15 @@ public class OrderSaleServiceImpl implements OrderSaleService {
     }
 
     private InvoiceResponse buildInvoice(Order order, SaleRequest request, String auth, AppLanguage language) {
-        SaleCustomerClient.Customer customer = request.customerId() == null ? null : customer(request.customerId(), order.getCompanyId(), auth, language);
+        SaleCustomerClient.Customer customer = null;
+        if (request.customerId() != null) {
+            customer = customer(request.customerId(), order.getCompanyId(), auth, language);
+        }
+        // Qarzga sotuvda shu xaridorga tegishli shartnoma va to'lov muddati bo'lishi kerak.
         if (request.paymentMethod() == SaleRequest.PaymentMethod.CREDIT) {
-            if (customer == null || blank(customer.contractNumber()) || customer.paymentTermDays() == null || customer.paymentTermDays() < 1)
+            if (customer == null || blank(customer.contractNumber()) || customer.paymentTermDays() == null || customer.paymentTermDays() < 1) {
                 throw new AppConflictException(messageService.getMessage("sale.contract.required", language));
+            }
             if (order.getLeadId() != null) {
                 SellerWorkflowClient.LeadEnvelope lead;
                 try {
@@ -275,12 +348,15 @@ public class OrderSaleServiceImpl implements OrderSaleService {
                 } catch (FeignException ex) {
                     throw unavailable("lead.details", ex, language);
                 }
-                if (lead == null || lead.data() == null || !order.getBuyerId().equals(lead.data().buyerId()))
+                if (lead == null || lead.data() == null || !order.getBuyerId().equals(lead.data().buyerId())) {
                     throw new AppConflictException(messageService.getMessage("sale.customer.mismatch", language));
+                }
                 boolean sameName = customer.name() != null && customer.name().strip().equalsIgnoreCase(Objects.toString(lead.data().contactName(), "").strip());
                 boolean samePhone = !blank(customer.phone()) && customer.phone().replaceAll("\\D", "")
                         .equals(Objects.toString(lead.data().contactPhone(), "").replaceAll("\\D", ""));
-                if (!sameName && !samePhone) throw new AppConflictException(messageService.getMessage("sale.customer.mismatch", language));
+                if (!sameName && !samePhone) {
+                    throw new AppConflictException(messageService.getMessage("sale.customer.mismatch", language));
+                }
             }
         }
         if (!blank(request.attachmentId())) {
@@ -291,19 +367,27 @@ public class OrderSaleServiceImpl implements OrderSaleService {
                 throw unavailable("file.sale-info", ex, language);
             }
             if (info == null || !request.attachmentId().equals(info.id()) || info.size() == null || info.size() > 2097152
-                    || !Set.of("application/pdf", "image/jpeg", "image/png", "image/webp").contains(Objects.toString(info.mimeType(), "")))
+                    || !Set.of("application/pdf", "image/jpeg", "image/png", "image/webp").contains(Objects.toString(info.mimeType(), ""))) {
                 throw new AppBadException(messageService.getMessage("sale.attachment.invalid", language));
+            }
         }
         List<InvoiceResponse.Item> snapshots = tx.execute(status -> {
             Order saved = lock(order.getId(), language);
-            Map<Long, OrderItem> original = new HashMap<Long, OrderItem>();
-            saved.getItems().forEach(item -> original.put(item.getProductId(), item));
-            Set<Long> seen = new HashSet<Long>();
-            List<InvoiceResponse.Item> lines = new ArrayList<InvoiceResponse.Item>();
+            Map<Long, OrderItem> original = new HashMap<>();
+            for (OrderItem item : saved.getItems()) {
+                original.put(item.getProductId(), item);
+            }
+            Set<Long> seen = new HashSet<>();
+            List<InvoiceResponse.Item> lines = new ArrayList<>();
             for (SaleRequest.Item item : request.items()) {
                 OrderItem source = original.get(item.productId());
-                if (source == null || !seen.add(item.productId())) throw new AppBadException(messageService.getMessage("sale.quantity.invalid", language));
-                BigDecimal percent = item.discountPercent() == null ? BigDecimal.ZERO : item.discountPercent();
+                if (source == null || !seen.add(item.productId())) {
+                    throw new AppBadException(messageService.getMessage("sale.quantity.invalid", language));
+                }
+                BigDecimal percent = BigDecimal.ZERO;
+                if (item.discountPercent() != null) {
+                    percent = item.discountPercent();
+                }
                 // Narxni bir marta chegiramiz. Eski so'rovlarda foiz yo'q va narx o'z holicha qoladi.
                 BigDecimal finalPrice = item.unitPrice().multiply(BigDecimal.ONE.subtract(percent.movePointLeft(2)))
                         .setScale(3, java.math.RoundingMode.HALF_UP);
@@ -312,35 +396,90 @@ public class OrderSaleServiceImpl implements OrderSaleService {
                 lines.add(new InvoiceResponse.Item(item.productId(), source.getProductName(), item.quantity(), item.unitPrice(),
                         lineAmount, percent, discountAmount, finalPrice));
             }
-            if (!seen.equals(original.keySet())) throw new AppBadException(messageService.getMessage("sale.quantity.invalid", language));
+            if (!seen.equals(original.keySet())) {
+                throw new AppBadException(messageService.getMessage("sale.quantity.invalid", language));
+            }
             lines.sort(Comparator.comparing(InvoiceResponse.Item::productId));
             return lines;
         });
-        BigDecimal total = snapshots.stream().map(InvoiceResponse.Item::lineAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
-        LocalDate due = request.paymentMethod() == SaleRequest.PaymentMethod.CREDIT
-                ? LocalDate.ofInstant(clock.instant(), ZoneId.of("Asia/Tashkent")).plusDays(customer.paymentTermDays()) : null;
-        boolean delivery = request.deliveryMethod() == SaleRequest.DeliveryMethod.DELIVERY;
-        String address = delivery ? OrderRequestUtils.normalizeText(request.deliveryAddress()) : null;
-        BigDecimal longitude = delivery ? request.longitude() : null;
-        BigDecimal latitude = delivery ? request.latitude() : null;
+        // 1. Mahsulotlarning boshlang'ich summasi va chegirmalarini yig'amiz.
+        BigDecimal subtotal = BigDecimal.ZERO;
+        BigDecimal discountTotal = BigDecimal.ZERO;
+        BigDecimal goodsAmount = BigDecimal.ZERO;
+        for (InvoiceResponse.Item item : snapshots) {
+            subtotal = subtotal.add(item.quantity().multiply(item.unitPrice()));
+            discountTotal = discountTotal.add(item.discountAmount());
+            goodsAmount = goodsAmount.add(item.lineAmount());
+        }
+
+        // 2. QQS chegirmadan keyingi summadan hisoblanadi.
+        BigDecimal goodsVat = vatAmount(goodsAmount, request.vatMode(), request.vatRate());
+        BigDecimal total = goodsAmount;
+        if (request.vatMode() == SaleRequest.VatMode.EXCLUDED) {
+            total = total.add(goodsVat);
+        }
+
+        // 3. Faqat EXTRA yetkazish haqi to'lovga qo'shiladi.
+        BigDecimal shippingVat = BigDecimal.ZERO;
+        if (request.deliveryPriceMode() == SaleRequest.DeliveryPriceMode.EXTRA) {
+            BigDecimal shippingTotal = request.deliveryAmount();
+            shippingVat = vatAmount(shippingTotal, request.deliveryVatMode(), request.deliveryVatRate());
+            if (request.deliveryVatMode() == SaleRequest.VatMode.EXCLUDED) {
+                shippingTotal = shippingTotal.add(shippingVat);
+            }
+            total = total.add(shippingTotal);
+        }
+        BigDecimal totalVat = goodsVat.add(shippingVat);
+        BigDecimal amountWithoutVat = total.subtract(totalVat);
+
+        LocalDate due = null;
+        if (request.paymentMethod() == SaleRequest.PaymentMethod.CREDIT) {
+            due = LocalDate.ofInstant(clock.instant(), ZoneId.of("Asia/Tashkent"))
+                    .plusDays(customer.paymentTermDays());
+        }
+        String address = null;
+        BigDecimal longitude = null;
+        BigDecimal latitude = null;
+        if (request.deliveryMethod() == SaleRequest.DeliveryMethod.DELIVERY) {
+            address = OrderRequestUtils.normalizeText(request.deliveryAddress());
+            longitude = request.longitude();
+            latitude = request.latitude();
+        }
         if (address != null && address.equals(order.getDeliveryAddress()) && longitude == null && latitude == null) {
             longitude = order.getLongitude();
             latitude = order.getLatitude();
+        }
+        String paymentStatus = "DECLARED_PAID";
+        if (request.paymentMethod() == SaleRequest.PaymentMethod.CREDIT) {
+            paymentStatus = "UNPAID";
+        }
+        Long customerId = null;
+        String contractNumber = null;
+        if (customer != null) {
+            customerId = customer.id();
+            contractNumber = customer.contractNumber();
         }
         return new InvoiceResponse("INV-" + LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC).getYear() + "-" + order.getId(),
                 order.getId(), order.getCompanyId(), order.getBuyerId(), order.getLeadId(), order.getCurrency(),
                 request.buyerName().strip(), request.buyerPhone(), request.deliveryMethod(),
                 address, longitude, latitude,
-                request.paymentMethod(), request.paymentMethod() == SaleRequest.PaymentMethod.CREDIT ? "UNPAID" : "DECLARED_PAID",
-                customer == null ? null : customer.id(), companyName(order.getCompanyId()),
-                customer == null ? null : customer.contractNumber(), due, request.attachmentId(),
-                total, clock.instant(), snapshots);
+                request.paymentMethod(), paymentStatus,
+                customerId, companyName(order.getCompanyId()),
+                contractNumber, due, request.attachmentId(),
+                total, clock.instant(), snapshots,
+                request.vatMode(), request.vatRate(), request.deliveryPriceMode(), request.deliveryAmount(),
+                request.deliveryVatMode(), request.deliveryVatRate(),
+                OrderRequestUtils.normalizeText(request.vehicleNumber()),
+                subtotal, discountTotal, totalVat, shippingVat, amountWithoutVat);
     }
 
     private String companyName(Long companyId) {
         try {
             CompanyClient.Summary company = companies.summary(companyId);
-            return company != null && companyId.equals(company.id()) ? company.name() : null;
+            if (company != null && companyId.equals(company.id())) {
+                return company.name();
+            }
+            return null;
         } catch (FeignException ex) {
             log.warn("Invoice company lookup failed, companyId={}, status={}", companyId, ex.status());
             return null;
@@ -358,25 +497,33 @@ public class OrderSaleServiceImpl implements OrderSaleService {
             throw unavailable("customer.details", ex, language);
         }
         if (result == null || !Boolean.TRUE.equals(result.success()) || result.data() == null
-                || !id.equals(result.data().id()) || !companyId.equals(result.data().companyId()))
+                || !id.equals(result.data().id()) || !companyId.equals(result.data().companyId())) {
             throw new AccessDeniedException(messageService.getMessage("sale.customer.mismatch", language));
+        }
         return result.data();
     }
 
     private Order authorized(Long id, boolean sellerOnly, AppLanguage language) {
         Order order = orders.findById(id).orElseThrow(() -> new AppNotFoundException(messageService.getMessage("order.order.not.found", language)));
         Long profile = SpringSecurityUtil.getProfileId();
-        if (!sellerOnly && profile.equals(order.getBuyerId())) return order;
-        if (!SpringSecurityUtil.isSeller()) throw new AccessDeniedException(messageService.getMessage("order.access.denied", language));
+        if (!sellerOnly && profile.equals(order.getBuyerId())) {
+            return order;
+        }
+        if (!SpringSecurityUtil.isSeller()) {
+            throw new AccessDeniedException(messageService.getMessage("order.access.denied", language));
+        }
         CompanyClient.Ownership owner;
         try {
             owner = companies.ownership(order.getCompanyId(), profile);
         } catch (FeignException ex) {
             throw unavailable("company.ownership", ex, language);
         }
-        if (owner == null) throw new AppServiceUnavailableException(messageService.getMessage("order.dependency.unavailable", language), "operation=company.ownership failure=invalid_response");
-        if (!order.getCompanyId().equals(owner.companyId()) || !owner.owner() || !owner.exists() || !owner.active())
+        if (owner == null) {
+            throw new AppServiceUnavailableException(messageService.getMessage("order.dependency.unavailable", language), "operation=company.ownership failure=invalid_response");
+        }
+        if (!order.getCompanyId().equals(owner.companyId()) || !owner.owner() || !owner.exists() || !owner.active()) {
             throw new AccessDeniedException(messageService.getMessage("order.access.denied", language));
+        }
         return order;
     }
 
@@ -385,19 +532,42 @@ public class OrderSaleServiceImpl implements OrderSaleService {
     }
 
     private String createRequestHash(SaleRequest request) {
-        boolean delivery = request.deliveryMethod() == SaleRequest.DeliveryMethod.DELIVERY;
-        BigDecimal longitude = delivery && request.longitude() != null ? request.longitude().stripTrailingZeros() : null;
-        BigDecimal latitude = delivery && request.latitude() != null ? request.latitude().stripTrailingZeros() : null;
+        BigDecimal longitude = null;
+        BigDecimal latitude = null;
+        if (request.deliveryMethod() == SaleRequest.DeliveryMethod.DELIVERY) {
+            longitude = normalizeDecimal(request.longitude());
+            latitude = normalizeDecimal(request.latitude());
+        }
+        // Mahsulot tartibi va sonlarning yozilish usuli hashni o'zgartirmaydi.
+        List<SaleRequest.Item> canonicalItems = new ArrayList<>();
+        for (SaleRequest.Item item : request.items()) {
+            BigDecimal discount = null;
+            if (item.discountPercent() != null && item.discountPercent().signum() != 0) {
+                discount = normalizeDecimal(item.discountPercent());
+            }
+            canonicalItems.add(new SaleRequest.Item(item.productId(), normalizeDecimal(item.quantity()),
+                    normalizeDecimal(item.unitPrice()), discount));
+        }
+        canonicalItems.sort(Comparator.comparing(SaleRequest.Item::productId));
         SaleRequest canonical = new SaleRequest("", request.paymentMethod(), request.customerId(), request.buyerName().strip(),
                 request.buyerPhone(), request.deliveryMethod(), request.deliveryAddress(), longitude, latitude, request.attachmentId(),
-                request.items().stream().map(i -> new SaleRequest.Item(i.productId(), i.quantity().stripTrailingZeros(), i.unitPrice().stripTrailingZeros(),
-                                i.discountPercent() == null || i.discountPercent().signum() == 0 ? null : i.discountPercent().stripTrailingZeros()))
-                        .sorted(Comparator.comparing(SaleRequest.Item::productId)).toList());
+                canonicalItems,
+                request.vatMode(), normalizeDecimal(request.vatRate()), request.deliveryPriceMode(),
+                normalizeDecimal(request.deliveryAmount()), request.deliveryVatMode(),
+                normalizeDecimal(request.deliveryVatRate()), OrderRequestUtils.normalizeText(request.vehicleNumber()));
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(write(canonical).getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException ex) {
             throw new IllegalStateException(ex);
         }
+    }
+
+    // 12 va 12.00 bir xil qiymat. Qayta so'rovda bekorga konflikt chiqmasin.
+    private BigDecimal normalizeDecimal(BigDecimal value) {
+        if (value == null) {
+            return null;
+        }
+        return value.stripTrailingZeros();
     }
 
     private String write(Object value) {
