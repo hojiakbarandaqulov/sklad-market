@@ -27,7 +27,8 @@ public record OrderResponse(
         Instant shippedAt,
         Instant cancelledAt,
         String failureReason,
-        List<Item> items
+        List<Item> items,
+        SaleTerms saleTerms
 ) {
 
     @Schema(name = "OrderResponseItem")

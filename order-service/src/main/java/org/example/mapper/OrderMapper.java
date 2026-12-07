@@ -15,6 +15,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class OrderMapper {
     private final ResourceBundleService messageService;
+    private final com.fasterxml.jackson.databind.ObjectMapper json;
 
     public OrderResponse toResponse(Order order, AppLanguage language) {
         List<OrderResponse.Item> items = new ArrayList<>();
@@ -47,7 +48,8 @@ public class OrderMapper {
                 order.getShippedAt(),
                 order.getCancelledAt(),
                 order.getFailureReason() == null ? null : messageService.getMessage(order.getFailureReason(), language),
-                items
+                items,
+                SaleTermsMapper.read(order.getSaleTerms(), json)
         );
     }
 

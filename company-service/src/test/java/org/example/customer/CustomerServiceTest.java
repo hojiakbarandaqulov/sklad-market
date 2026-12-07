@@ -129,6 +129,34 @@ class CustomerServiceTest {
     }
 
     @Test
+    void companyCustomerRequiresTaxIdAndReturnsItAfterSaving() {
+        var request = new CustomerCreateRequest();
+        request.setCompanyId(7L);
+        request.setName("Company buyer");
+        request.setContractNumber("SH-2");
+        request.setPaymentTermDays(15);
+        request.setCustomerType("COMPANY");
+        assertEquals(400, assertThrows(CustomerException.class,
+                () -> service.create(request, null, AppLanguage.UZ)).getStatus());
+        verify(customers, never()).saveAndFlush(any());
+        request.setStir(" 123456789 ");
+        var saved = service.create(request, null, AppLanguage.UZ);
+        assertEquals("COMPANY", saved.customerType());
+        assertEquals("123456789", saved.stir());
+    }
+
+    @Test
+    void patchCannotClearCompanyTaxIdButIndividualCanHaveNoTaxId() {
+        customer.setCustomerType("COMPANY");
+        customer.setStir("123456789");
+        var clearTax = new org.example.dto.customer.CustomerUpdateRequest(null,null,null,null,null,"");
+        assertEquals(400, assertThrows(CustomerException.class,
+                () -> service.update(101L, clearTax, AppLanguage.UZ)).getStatus());
+        var individual = new org.example.dto.customer.CustomerUpdateRequest(null,null,null,null,"INDIVIDUAL","");
+        assertEquals("INDIVIDUAL", service.update(101L, individual, AppLanguage.UZ).customerType());
+    }
+
+    @Test
     void rejectsAnotherCompanyBeforeReadingOrUploadingFiles() {
         company.setOwnerUserId(99L);
         CustomerException error = assertThrows(CustomerException.class,

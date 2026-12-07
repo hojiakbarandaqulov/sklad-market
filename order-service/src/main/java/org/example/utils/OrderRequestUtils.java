@@ -65,6 +65,16 @@ public final class OrderRequestUtils {
         }
     }
 
+    // Rezervdagi kelishuv ham idempotency tarkibiga kiradi. Eski so'rovlarning hash'i o'zgarmaydi.
+    public static String createRequestHash(OrderCreateRequest request, String saleTerms) {
+        String base = createRequestHash(request);
+        if (saleTerms == null) { return base; }
+        try {
+            byte[] content = (base + ";" + saleTerms).getBytes(StandardCharsets.UTF_8);
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
+        } catch (NoSuchAlgorithmException ex) { throw new IllegalStateException(ex); }
+    }
+
     private static void appendText(StringBuilder content, String text) {
         // Uzunlikni qo'shish matn ichidagi ':' yoki ';' belgilarini xavfsiz ajratishga yordam beradi.
         int textLength = text == null ? -1 : text.length();

@@ -80,6 +80,7 @@ public class CompanyInternalController {
                 .id(company.getId())
                 .ownerUserId(company.getOwnerUserId())
                 .name(company.getName())
+                .stir(company.getStir())
                 .slug(company.getSlug())
                 .logoPath(company.getLogoPath())
                 .build();

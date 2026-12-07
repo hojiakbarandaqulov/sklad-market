@@ -13,6 +13,11 @@ public class CustomerCreateRequest {
     @NotBlank @Size(max = 255)
     private String name;
 
+    @Pattern(regexp = "INDIVIDUAL|COMPANY")
+    private String customerType;
+    @Size(max = 32)
+    private String stir;
+
     @NotBlank @Size(max = 100)
     private String contractNumber;
 

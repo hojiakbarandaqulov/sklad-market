@@ -1,5 +1,7 @@
 package org.example.service.impl;
 import org.example.exp.AppBadException;
+import org.example.mapper.SaleTermsMapper;
+import org.example.utils.SalePricing;
 import org.example.exp.AppNotFoundException;
 import org.example.exp.AppConflictException;
 import org.springframework.security.access.AccessDeniedException;
@@ -95,8 +97,9 @@ public class OrderSaleServiceImpl implements OrderSaleService {
     @Override
     public InvoiceResponse complete(Long id, SaleRequest request, String auth, AppLanguage language) {
         Order order = authorized(id, true, language);
-        validateDelivery(request, language);
-        validateSaleAmounts(request, language);
+        request = SaleTermsMapper.merge(request,
+                SaleTermsMapper.read(order.getSaleTerms(), json));
+        new SaleRequestValidator(messageService).validate(request, language);
         String requestHash = createRequestHash(request);
         if (needsSalePlan(id, request.idempotencyKey(), requestHash, language)) {
             OrderResponse current = orderService.get(id, language);
@@ -234,6 +237,14 @@ public class OrderSaleServiceImpl implements OrderSaleService {
         order.setShippedAt(completedAt);
         order.setUpdatedAt(completedAt);
         applyDelivery(order, invoice);
+        if (order.getSaleTerms() != null) {
+            // Kartada yakuniy sotuv shartlari ko'rinsin. Dastlabki kelishuv hash'i o'zgarmaydi.
+            SaleTerms finalTerms = new SaleTerms(invoice.deliveryMethod(), invoice.buyerPhone(), invoice.deliveryAddress(),
+                    invoice.longitude(), invoice.latitude(), invoice.vatMode(), invoice.vatRate(),
+                    invoice.deliveryPriceMode(), invoice.deliveryAmount(), invoice.deliveryVatMode(),
+                    invoice.deliveryVatRate(), invoice.vehicleNumber());
+            order.setSaleTerms(SaleTermsMapper.write(finalTerms, json));
+        }
     }
 
     @Override
@@ -250,73 +261,8 @@ public class OrderSaleServiceImpl implements OrderSaleService {
         }
     }
 
-    private void validateDelivery(SaleRequest request, AppLanguage language) {
-        if (request.deliveryMethod() != SaleRequest.DeliveryMethod.DELIVERY) {
-            return;
-        }
-        if (blank(request.buyerPhone()) || blank(request.deliveryAddress())) {
-            throw new AppBadException(messageService.getMessage("sale.delivery.required", language));
-        }
-        if (request.longitude() == null && request.latitude() == null) {
-            return;
-        }
-        if (request.longitude() == null || request.latitude() == null) {
-            throw new AppBadException(messageService.getMessage("order.coordinates.required", language));
-        }
-        if (!OrderRequestUtils.areCoordinatesValid(request.longitude(), request.latitude())) {
-            throw new AppBadException(messageService.getMessage("order.coordinates.invalid", language));
-        }
-    }
-
-    // Sotuv boshlanishidan oldin bir-biriga zid QQS va yetkazish sozlamalarini tekshiramiz.
-    private void validateSaleAmounts(SaleRequest request, AppLanguage language) {
-        validateVat(request.vatMode(), request.vatRate(), language);
-        validateVat(request.deliveryVatMode(), request.deliveryVatRate(), language);
-        if (request.deliveryMethod() == SaleRequest.DeliveryMethod.PICKUP) {
-            if (request.deliveryPriceMode() != null || request.deliveryAmount() != null
-                    || request.deliveryVatMode() != null || request.deliveryVatRate() != null
-                    || !blank(request.vehicleNumber())) {
-                throw new AppBadException(messageService.getMessage("sale.delivery.pricing.invalid", language));
-            }
-            return;
-        }
-        if (request.deliveryAmount() != null && request.deliveryPriceMode() == null) {
-            throw new AppBadException(messageService.getMessage("sale.delivery.pricing.invalid", language));
-        }
-        if (request.deliveryPriceMode() == SaleRequest.DeliveryPriceMode.EXTRA
-                && request.deliveryAmount() == null) {
-            throw new AppBadException(messageService.getMessage("sale.delivery.pricing.invalid", language));
-        }
-        // Narx ichidagi yetkazish uchun alohida QQS hisoblanmaydi.
-        if (request.deliveryPriceMode() != SaleRequest.DeliveryPriceMode.EXTRA
-                && (request.deliveryVatMode() != null || request.deliveryVatRate() != null)) {
-            throw new AppBadException(messageService.getMessage("sale.delivery.pricing.invalid", language));
-        }
-    }
-
-    private void validateVat(SaleRequest.VatMode mode, BigDecimal rate, AppLanguage language) {
-        if (mode == null || mode == SaleRequest.VatMode.NONE) {
-            if (rate != null && rate.signum() != 0) {
-                throw new AppBadException(messageService.getMessage("sale.vat.invalid", language));
-            }
-            return;
-        }
-        // Nol stavka ham mumkin, lekin stavka aniq yuborilishi kerak.
-        if (rate == null || rate.signum() < 0 || rate.compareTo(new BigDecimal("100")) > 0) {
-            throw new AppBadException(messageService.getMessage("sale.vat.invalid", language));
-        }
-    }
-
     private BigDecimal vatAmount(BigDecimal amount, SaleRequest.VatMode mode, BigDecimal rate) {
-        // Eski so'rovlarda mode yo'q. Ularga yangi soliq qo'shilmaydi.
-        if (mode == null || mode == SaleRequest.VatMode.NONE) {
-            return BigDecimal.ZERO;
-        }
-        if (mode == SaleRequest.VatMode.INCLUDED) {
-            return amount.multiply(rate).divide(new BigDecimal("100").add(rate),
-                    3, java.math.RoundingMode.HALF_UP);
-        }
-        return amount.multiply(rate).movePointLeft(2).setScale(3, java.math.RoundingMode.HALF_UP);
+        return SalePricing.vat(amount, mode, rate);
     }
 
     private void applyDelivery(Order order, InvoiceResponse invoice) {
@@ -331,11 +277,28 @@ public class OrderSaleServiceImpl implements OrderSaleService {
         order.setDeliveryAddress(address);
     }
 
+    // Sotuv ketma-ketligi: mijoz -> tekshiruv -> mahsulotlar -> summalar -> invoice.
     private InvoiceResponse buildInvoice(Order order, SaleRequest request, String auth, AppLanguage language) {
+        SaleCustomerClient.Customer customer = loadInvoiceCustomer(order, request, auth, language);
+        validateCreditCustomer(order, request, customer, auth, language);
+        validateSaleAttachment(request, auth, language);
+
+        List<InvoiceResponse.Item> items = buildInvoiceItems(order, request, language);
+        InvoiceTotals totals = calculateInvoiceTotals(items, request);
+        return toInvoiceResponse(order, request, customer, items, totals, language);
+    }
+
+    private SaleCustomerClient.Customer loadInvoiceCustomer(
+            Order order, SaleRequest request, String auth, AppLanguage language) {
         SaleCustomerClient.Customer customer = null;
         if (request.customerId() != null) {
             customer = customer(request.customerId(), order.getCompanyId(), auth, language);
         }
+        return customer;
+    }
+
+    private void validateCreditCustomer(Order order, SaleRequest request,
+            SaleCustomerClient.Customer customer, String auth, AppLanguage language) {
         // Qarzga sotuvda shu xaridorga tegishli shartnoma va to'lov muddati bo'lishi kerak.
         if (request.paymentMethod() == SaleRequest.PaymentMethod.CREDIT) {
             if (customer == null || blank(customer.contractNumber()) || customer.paymentTermDays() == null || customer.paymentTermDays() < 1) {
@@ -359,6 +322,9 @@ public class OrderSaleServiceImpl implements OrderSaleService {
                 }
             }
         }
+    }
+
+    private void validateSaleAttachment(SaleRequest request, String auth, AppLanguage language) {
         if (!blank(request.attachmentId())) {
             SaleFileClient.Info info;
             try {
@@ -371,7 +337,12 @@ public class OrderSaleServiceImpl implements OrderSaleService {
                 throw new AppBadException(messageService.getMessage("sale.attachment.invalid", language));
             }
         }
-        List<InvoiceResponse.Item> snapshots = tx.execute(status -> {
+    }
+
+    // Mahsulot nomi va narxlarini buyurtma blokirovkasi ichida snapshot qilamiz.
+    private List<InvoiceResponse.Item> buildInvoiceItems(
+            Order order, SaleRequest request, AppLanguage language) {
+        return tx.execute(status -> {
             Order saved = lock(order.getId(), language);
             Map<Long, OrderItem> original = new HashMap<>();
             for (OrderItem item : saved.getItems()) {
@@ -384,17 +355,7 @@ public class OrderSaleServiceImpl implements OrderSaleService {
                 if (source == null || !seen.add(item.productId())) {
                     throw new AppBadException(messageService.getMessage("sale.quantity.invalid", language));
                 }
-                BigDecimal percent = BigDecimal.ZERO;
-                if (item.discountPercent() != null) {
-                    percent = item.discountPercent();
-                }
-                // Narxni bir marta chegiramiz. Eski so'rovlarda foiz yo'q va narx o'z holicha qoladi.
-                BigDecimal finalPrice = item.unitPrice().multiply(BigDecimal.ONE.subtract(percent.movePointLeft(2)))
-                        .setScale(3, java.math.RoundingMode.HALF_UP);
-                BigDecimal lineAmount = item.quantity().multiply(finalPrice);
-                BigDecimal discountAmount = item.quantity().multiply(item.unitPrice()).subtract(lineAmount);
-                lines.add(new InvoiceResponse.Item(item.productId(), source.getProductName(), item.quantity(), item.unitPrice(),
-                        lineAmount, percent, discountAmount, finalPrice));
+                lines.add(toInvoiceItem(source, item));
             }
             if (!seen.equals(original.keySet())) {
                 throw new AppBadException(messageService.getMessage("sale.quantity.invalid", language));
@@ -402,6 +363,23 @@ public class OrderSaleServiceImpl implements OrderSaleService {
             lines.sort(Comparator.comparing(InvoiceResponse.Item::productId));
             return lines;
         });
+    }
+
+    private InvoiceResponse.Item toInvoiceItem(OrderItem source, SaleRequest.Item item) {
+        BigDecimal percent = BigDecimal.ZERO;
+        if (item.discountPercent() != null) {
+            percent = item.discountPercent();
+        }
+        // Narxni bir marta chegiramiz. Eski so'rovlarda foiz yo'q va narx o'z holicha qoladi.
+        BigDecimal finalPrice = item.unitPrice().multiply(BigDecimal.ONE.subtract(percent.movePointLeft(2)))
+                .setScale(3, java.math.RoundingMode.HALF_UP);
+        BigDecimal lineAmount = item.quantity().multiply(finalPrice);
+        BigDecimal discountAmount = item.quantity().multiply(item.unitPrice()).subtract(lineAmount);
+        return new InvoiceResponse.Item(item.productId(), source.getProductName(), item.quantity(), item.unitPrice(),
+                lineAmount, percent, discountAmount, finalPrice);
+    }
+
+    private InvoiceTotals calculateInvoiceTotals(List<InvoiceResponse.Item> snapshots, SaleRequest request) {
         // 1. Mahsulotlarning boshlang'ich summasi va chegirmalarini yig'amiz.
         BigDecimal subtotal = BigDecimal.ZERO;
         BigDecimal discountTotal = BigDecimal.ZERO;
@@ -432,11 +410,93 @@ public class OrderSaleServiceImpl implements OrderSaleService {
         BigDecimal totalVat = goodsVat.add(shippingVat);
         BigDecimal amountWithoutVat = total.subtract(totalVat);
 
+        return new InvoiceTotals(subtotal, discountTotal, totalVat, shippingVat, amountWithoutVat, total);
+    }
+
+    // Hisoblangan qiymatlarni API javobiga qo'lda joylaymiz.
+    private InvoiceResponse toInvoiceResponse(Order order, SaleRequest request,
+            SaleCustomerClient.Customer customer, List<InvoiceResponse.Item> snapshots,
+            InvoiceTotals totals, AppLanguage language) {
+        InvoicePayment payment = invoicePayment(request, customer);
+        InvoiceDelivery delivery = invoiceDelivery(order, request);
+        BuyerTax buyerTax = buyerTax(order, request, customer, language);
+        CompanyClient.Summary seller = companySummary(order.getCompanyId());
+        // Yangi kelishuvli sotuvda rekvizitsiz chek chiqarmaymiz. Bog'liq servis tiklangach qayta urinish mumkin.
+        if (order.getSaleTerms() != null || request.buyerIdentity() != null) {
+            if (seller == null || blank(seller.stir())) {
+                throw new AppServiceUnavailableException(messageService.getMessage("order.dependency.unavailable", language),
+                        "operation=company.seller-tax failure=missing_tax_identity");
+            }
+        }
+        String sellerName = null;
+        String sellerStir = null;
+        if (seller != null) {
+            sellerName = seller.name();
+            sellerStir = seller.stir();
+        }
+        return new InvoiceResponse(
+                "INV-" + LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC).getYear() + "-" + order.getId(),
+                order.getId(),
+                order.getCompanyId(),
+                order.getBuyerId(),
+                order.getLeadId(),
+                order.getCurrency(),
+                request.buyerName().strip(),
+                request.buyerPhone(),
+                request.deliveryMethod(),
+                delivery.address(),
+                delivery.longitude(),
+                delivery.latitude(),
+                request.paymentMethod(),
+                payment.status(),
+                payment.customerId(),
+                sellerName,
+                payment.contractNumber(),
+                payment.dueDate(),
+                request.attachmentId(),
+                totals.totalAmount(),
+                clock.instant(),
+                snapshots,
+                request.vatMode(),
+                request.vatRate(),
+                request.deliveryPriceMode(),
+                request.deliveryAmount(),
+                request.deliveryVatMode(),
+                request.deliveryVatRate(),
+                OrderRequestUtils.normalizeText(request.vehicleNumber()),
+                totals.subtotalAmount(),
+                totals.discountTotalAmount(),
+                totals.vatAmount(),
+                totals.deliveryVatAmount(),
+                totals.amountWithoutVat(),
+                sellerStir,
+                buyerTax.type(),
+                buyerTax.stir(),
+                buyerTax.companyId()
+            );
+    }
+
+
+    private InvoicePayment invoicePayment(SaleRequest request, SaleCustomerClient.Customer customer) {
         LocalDate due = null;
         if (request.paymentMethod() == SaleRequest.PaymentMethod.CREDIT) {
             due = LocalDate.ofInstant(clock.instant(), ZoneId.of("Asia/Tashkent"))
                     .plusDays(customer.paymentTermDays());
         }
+        String paymentStatus = "DECLARED_PAID";
+        if (request.paymentMethod() == SaleRequest.PaymentMethod.CREDIT) {
+            paymentStatus = "UNPAID";
+        }
+        Long customerId = null;
+        String contractNumber = null;
+        if (customer != null) {
+            customerId = customer.id();
+            contractNumber = customer.contractNumber();
+        }
+        return new InvoicePayment(paymentStatus, customerId, contractNumber, due);
+    }
+
+    private InvoiceDelivery invoiceDelivery(Order order, SaleRequest request) {
         String address = null;
         BigDecimal longitude = null;
         BigDecimal latitude = null;
@@ -449,35 +509,108 @@ public class OrderSaleServiceImpl implements OrderSaleService {
             longitude = order.getLongitude();
             latitude = order.getLatitude();
         }
-        String paymentStatus = "DECLARED_PAID";
-        if (request.paymentMethod() == SaleRequest.PaymentMethod.CREDIT) {
-            paymentStatus = "UNPAID";
-        }
-        Long customerId = null;
-        String contractNumber = null;
+        return new InvoiceDelivery(address, longitude, latitude);
+    }
+
+    private record InvoicePayment(
+            String status,
+            Long customerId,
+            String contractNumber,
+            LocalDate dueDate
+    ) {}
+
+    private record InvoiceDelivery(
+            String address,
+            BigDecimal longitude,
+            BigDecimal latitude
+    ) {}
+
+    // Ichki hisob natijasi. Bu record alohida API maydoni emas.
+    private record InvoiceTotals(
+            BigDecimal subtotalAmount,
+            BigDecimal discountTotalAmount,
+            BigDecimal vatAmount,
+            BigDecimal deliveryVatAmount,
+            BigDecimal amountWithoutVat,
+            BigDecimal totalAmount
+    ) {}
+
+    private record BuyerTax(
+            String type,
+            String stir,
+            Long companyId
+    ) {}
+
+    // Customer.companyId sotuvchining kompaniyasi. Uni xaridor kompaniyasi deb ishlatmaymiz.
+    private BuyerTax buyerTax(Order order, SaleRequest request, SaleCustomerClient.Customer customer, AppLanguage language) {
+        String type = null;
+        String stir = null;
+        Long companyId = null;
         if (customer != null) {
-            customerId = customer.id();
-            contractNumber = customer.contractNumber();
+            type = customer.customerType();
+            stir = customer.stir();
         }
-        return new InvoiceResponse("INV-" + LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC).getYear() + "-" + order.getId(),
-                order.getId(), order.getCompanyId(), order.getBuyerId(), order.getLeadId(), order.getCurrency(),
-                request.buyerName().strip(), request.buyerPhone(), request.deliveryMethod(),
-                address, longitude, latitude,
-                request.paymentMethod(), paymentStatus,
-                customerId, companyName(order.getCompanyId()),
-                contractNumber, due, request.attachmentId(),
-                total, clock.instant(), snapshots,
-                request.vatMode(), request.vatRate(), request.deliveryPriceMode(), request.deliveryAmount(),
-                request.deliveryVatMode(), request.deliveryVatRate(),
-                OrderRequestUtils.normalizeText(request.vehicleNumber()),
-                subtotal, discountTotal, totalVat, shippingVat, amountWithoutVat);
+        if (request.buyerIdentity() != null) {
+            SaleRequest.BuyerIdentity identity = request.buyerIdentity();
+            if (type != null && !type.equals(identity.type())) {
+                throw new AppBadException(messageService.getMessage("sale.buyer.identity.invalid", language));
+            }
+            type = identity.type();
+            if (identity.stir() != null) {
+                String supplied = OrderRequestUtils.normalizeText(identity.stir());
+                if (stir != null && !stir.equals(supplied)) {
+                    throw new AppBadException(messageService.getMessage("sale.buyer.identity.invalid", language));
+                }
+                stir = supplied;
+            }
+            companyId = identity.companyId();
+            if (companyId != null) {
+                stir = loadBuyerCompanyStir(order, type, stir, companyId, language);
+            }
+        }
+        if ("COMPANY".equals(type) && blank(stir)) {
+            throw new AppBadException(messageService.getMessage("sale.buyer.stir.required", language));
+        }
+        return new BuyerTax(type, OrderRequestUtils.normalizeText(stir), companyId);
+    }
+
+    private String loadBuyerCompanyStir(Order order, String type, String stir,
+            Long companyId, AppLanguage language) {
+        if (!"COMPANY".equals(type)) {
+            throw new AppBadException(messageService.getMessage("sale.buyer.identity.invalid", language));
+        }
+        CompanyClient.Ownership ownership;
+        CompanyClient.Summary buyer;
+        try {
+            ownership = companies.ownership(companyId, order.getBuyerId());
+            buyer = companies.summary(companyId);
+        } catch (FeignException ex) {
+            throw unavailable("company.buyer-tax", ex, language);
+        }
+        if (ownership == null || !companyId.equals(ownership.companyId()) || !ownership.exists()
+                || !ownership.owner() || buyer == null || !companyId.equals(buyer.id())) {
+            throw new AppBadException(messageService.getMessage("sale.buyer.identity.invalid", language));
+        }
+        if (stir != null && !stir.equals(buyer.stir())) {
+            throw new AppBadException(messageService.getMessage("sale.buyer.identity.invalid", language));
+        }
+        return buyer.stir();
+
     }
 
     private String companyName(Long companyId) {
+        CompanyClient.Summary company = companySummary(companyId);
+        if (company != null) {
+            return company.name();
+        }
+        return null;
+    }
+
+    private CompanyClient.Summary companySummary(Long companyId) {
         try {
             CompanyClient.Summary company = companies.summary(companyId);
             if (company != null && companyId.equals(company.id())) {
-                return company.name();
+                return company;
             }
             return null;
         } catch (FeignException ex) {
@@ -554,12 +687,19 @@ public class OrderSaleServiceImpl implements OrderSaleService {
                 canonicalItems,
                 request.vatMode(), normalizeDecimal(request.vatRate()), request.deliveryPriceMode(),
                 normalizeDecimal(request.deliveryAmount()), request.deliveryVatMode(),
-                normalizeDecimal(request.deliveryVatRate()), OrderRequestUtils.normalizeText(request.vehicleNumber()));
+                normalizeDecimal(request.deliveryVatRate()), OrderRequestUtils.normalizeText(request.vehicleNumber()), canonicalBuyer(request.buyerIdentity()));
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(write(canonical).getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException ex) {
             throw new IllegalStateException(ex);
         }
+    }
+
+    private SaleRequest.BuyerIdentity canonicalBuyer(SaleRequest.BuyerIdentity identity) {
+        if (identity == null) {
+            return null;
+        }
+        return new SaleRequest.BuyerIdentity(identity.type(), OrderRequestUtils.normalizeText(identity.stir()), identity.companyId());
     }
 
     // 12 va 12.00 bir xil qiymat. Qayta so'rovda bekorga konflikt chiqmasin.

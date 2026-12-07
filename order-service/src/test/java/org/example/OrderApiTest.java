@@ -593,6 +593,79 @@ class OrderApiTest {
         verify(control, never()).complete(eq(id), any(), anyString());
     }
 
+    @Test void reservedTermsSurviveReloadAndAreUsedBySaleAndInvoice() throws Exception {
+        when(leadWorkflow.lead(91L,"Bearer seller")).thenReturn(new SellerWorkflowClient.LeadEnvelope(true,
+                new SellerWorkflowClient.Lead(91L,7L,42L,1L,"NEW","Buyer","123",null,"Note",
+                        List.of(new SellerWorkflowClient.Item(100L,BigDecimal.TEN,"Steel",BigDecimal.TEN)))));
+        String accept = """
+                {"idempotencyKey":"accept-91","buyerAgreementConfirmed":true,
+                 "items":[{"productId":100,"quantity":2}],
+                 "saleTerms":{"deliveryMethod":"DELIVERY","buyerPhone":"+998901234567",
+                   "deliveryAddress":"Toshkent","vehicleNumber":"01 A 123 BC",
+                   "vatMode":"EXCLUDED","vatRate":12,"deliveryPriceMode":"EXTRA",
+                   "deliveryAmount":200000,"deliveryVatMode":"INCLUDED","deliveryVatRate":12}}
+                """;
+        var accepted = data(call(post("/internal/orders/leads/91/accept").content(accept),"seller",200));
+        long id = accepted.path("id").asLong();
+        when(control.availability(id,1L,"UZ")).thenReturn(List.of(
+                new ControlClient.Availability(100L,new BigDecimal("2"),new BigDecimal("5"),new BigDecimal("7"))));
+        assertThat(accepted.path("totalAmount").decimalValue()).isEqualByComparingTo("228000.280");
+        assertThat(data(call(get(root(id)),"seller",200)).path("saleTerms")).isEqualTo(accepted.path("saleTerms"));
+        assertThat(data(call(get(root(id)+"/checkout"),"seller",200)).path("order").path("saleTerms"))
+                .isEqualTo(accepted.path("saleTerms"));
+        call(post("/internal/orders/leads/91/accept").content(accept.replace("200000", "200000.000")),"seller",200);
+        call(post("/internal/orders/leads/91/accept").content(accept.replace("200000", "200001")),"seller",409);
+        when(companies.summary(1L)).thenReturn(new CompanyClient.Summary(1L,"Seller","123456789"));
+        when(control.complete(eq(id),any(),anyString())).thenAnswer(c -> {remoteStates.put(id,"COMMITTED");return reservation(id);});
+        String sale = salePayload("reserved-sale").replace(",\"deliveryMethod\":\"PICKUP\"", "");
+        var invoice = data(call(post(root(id)+"/complete-sale").content(sale),"seller",200));
+        assertThat(invoice.path("totalAmount").decimalValue()).isEqualByComparingTo("216800");
+        assertThat(invoice.path("sellerStir").asText()).isEqualTo("123456789");
+        assertThat(invoice.path("vehicleNumber").asText()).isEqualTo("01 A 123 BC");
+        assertThat(invoice.path("vatMode").asText()).isEqualTo("EXCLUDED");
+        assertThat(invoice.path("deliveryAmount").decimalValue()).isEqualByComparingTo("200000");
+        call(post(root(id)+"/complete-sale").content(sale),"seller",200);
+        when(companies.summary(1L)).thenReturn(new CompanyClient.Summary(1L,"Changed","999999999"));
+        assertThat(data(call(get(root(id)+"/invoice"),"buyer",200))).isEqualTo(invoice);
+        call(post("/internal/orders/leads/91/accept").content(accept),"seller",200);
+        verify(control,times(1)).complete(eq(id),any(),anyString());
+    }
+
+    @Test void companyBuyerTaxIdentityIsRequiredCheckedAndFrozen() throws Exception {
+        long id = create("buyer-tax", "2");
+        when(companies.summary(1L)).thenReturn(new CompanyClient.Summary(1L,"Seller","123456789"));
+        var payload = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(salePayload("tax-sale"));
+        var identity = payload.putObject("buyerIdentity");
+        identity.put("type", "COMPANY");
+        call(post(root(id)+"/complete-sale").content(json.writeValueAsString(payload)),"seller",400);
+        identity.put("companyId",2);
+        when(companies.ownership(2L,7L)).thenReturn(new CompanyClient.Ownership(2L,true,false,true));
+        when(companies.summary(2L)).thenReturn(new CompanyClient.Summary(2L,"Buyer company","987654321"));
+        call(post(root(id)+"/complete-sale").content(json.writeValueAsString(payload)),"seller",400);
+        when(companies.ownership(2L,7L)).thenReturn(new CompanyClient.Ownership(2L,true,true,true));
+        when(control.complete(eq(id),any(),anyString())).thenAnswer(c -> {remoteStates.put(id,"COMMITTED");return reservation(id);});
+        var invoice = data(call(post(root(id)+"/complete-sale").content(json.writeValueAsString(payload)),"seller",200));
+        assertThat(invoice.path("buyerStir").asText()).isEqualTo("987654321");
+        assertThat(invoice.path("buyerCompanyId").asLong()).isEqualTo(2);
+        identity.put("stir", "111111111");
+        call(post(root(id)+"/complete-sale").content(json.writeValueAsString(payload)),"seller",409);
+        when(companies.summary(2L)).thenReturn(new CompanyClient.Summary(2L,"Changed","000000000"));
+        assertThat(data(call(get(root(id)+"/invoice"),"buyer",200))).isEqualTo(invoice);
+    }
+
+    @Test void invalidReservedTermsDoNotCreateOrderOrReserveStock() throws Exception {
+        when(leadWorkflow.lead(92L,"Bearer seller")).thenReturn(new SellerWorkflowClient.LeadEnvelope(true,
+                new SellerWorkflowClient.Lead(92L,7L,42L,1L,"NEW","Buyer","123",null,null,
+                        List.of(new SellerWorkflowClient.Item(100L,BigDecimal.TEN,"Steel",BigDecimal.TEN)))));
+        String request = """
+                {"idempotencyKey":"invalid-terms","items":[{"productId":100,"quantity":2}],
+                 "buyerAgreementConfirmed":true,"saleTerms":{"deliveryMethod":"PICKUP","vatMode":"EXCLUDED"}}
+                """;
+        call(post("/internal/orders/leads/92/accept").content(request),"seller",400);
+        assertThat(orders.count()).isZero();
+        verifyNoInteractions(control);
+    }
+
     private String salePayload(String key) {
         return "{\"idempotencyKey\":\""+key+"\",\"paymentMethod\":\"CASH\",\"buyerName\":\"Buyer\",\"deliveryMethod\":\"PICKUP\",\"items\":[{\"productId\":100,\"quantity\":1,\"unitPrice\":15000}]}";
     }

@@ -54,6 +54,22 @@ class LeadAcceptanceServiceTest {
                 .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
         verifyNoInteractions(orders); verify(repository,never()).save(lead);
     }
+
+    @Test void acceptanceForwardsVatAndDeliveryTermsWithoutLosingFields() throws Exception {
+        var withTerms = json.readValue("""
+                {"idempotencyKey":"new-terms","buyerAgreementConfirmed":true,
+                 "items":[{"productId":60,"quantity":50}],
+                 "saleTerms":{"deliveryMethod":"DELIVERY","buyerPhone":"123","deliveryAddress":"Toshkent",
+                  "vatMode":"INCLUDED","vatRate":12,"deliveryPriceMode":"EXTRA","deliveryAmount":200000,
+                  "deliveryVatMode":"INCLUDED","deliveryVatRate":12,"vehicleNumber":"01 A 123 BC"}}
+                """, LeadAcceptRequest.class);
+        var result = json.readTree("{\"id\":123,\"buyerId\":99,\"companyId\":7,\"status\":\"RESERVED\"}");
+        when(orders.accept(1L,withTerms,"Bearer seller","UZ")).thenReturn(ApiResponse.successResponse(result));
+        assertThat(service.accept(1L,withTerms,"Bearer seller",AppLanguage.UZ)).isEqualTo(result);
+        verify(orders).accept(1L,withTerms,"Bearer seller","UZ");
+        assertThat(withTerms.saleTerms().deliveryAmount()).isEqualByComparingTo("200000");
+        assertThat(withTerms.saleTerms().vatMode()).isEqualTo(SaleTerms.VatMode.INCLUDED);
+    }
     @Test void failedRemoteAcceptanceDoesNotMarkLeadAccepted() {
         when(orders.accept(1L,request,"Bearer seller","EN")).thenReturn(null);
         assertThatThrownBy(() -> service.accept(1L,request,"Bearer seller",AppLanguage.EN)).isInstanceOf(LeadAcceptanceException.class);

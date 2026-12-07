@@ -71,6 +71,7 @@ public class CustomerServiceImpl implements CustomerService {
         customer.setContractNumber(request.getContractNumber().strip());
         customer.setPhone(normalizePhone(request.getPhone()));
         customer.setPaymentTermDays(request.getPaymentTermDays());
+        applyTaxIdentity(customer, request.getCustomerType(), request.getStir(), language);
         if (file != null) {
             attach(customer, file, language);
         }
@@ -157,10 +158,19 @@ public class CustomerServiceImpl implements CustomerService {
     @Transactional
     public CustomerResponse update(Long id, CustomerUpdateRequest request, AppLanguage language) {
         Customer customer = ownedCustomer(id, language);
-        if (request.name() != null) customer.setName(request.name().strip());
-        if (request.contractNumber() != null) customer.setContractNumber(request.contractNumber().strip());
-        if (request.phone() != null) customer.setPhone(normalizePhone(request.phone()));
-        if (request.paymentTermDays() != null) customer.setPaymentTermDays(request.paymentTermDays());
+        if (request.name() != null) {
+            customer.setName(request.name().strip());
+        }
+        if (request.contractNumber() != null) {
+            customer.setContractNumber(request.contractNumber().strip());
+        }
+        if (request.phone() != null) {
+            customer.setPhone(normalizePhone(request.phone()));
+        }
+        if (request.paymentTermDays() != null) {
+            customer.setPaymentTermDays(request.paymentTermDays());
+        }
+        applyTaxIdentity(customer, request.customerType(), request.stir(), language);
         return response(customers.saveAndFlush(customer));
     }
 
@@ -272,6 +282,21 @@ public class CustomerServiceImpl implements CustomerService {
         }
     }
 
+    // PATCH faqat yuborilgan qiymatlarni o'zgartiradi. Eski mijozlarni taxminan kompaniya deb belgilamaymiz.
+    private void applyTaxIdentity(Customer customer, String type, String stir, AppLanguage language) {
+        if (type != null) {
+            customer.setCustomerType(type);
+        }
+        if (stir != null) {
+            customer.setStir(stir.strip());
+        }
+        if ("COMPANY".equals(customer.getCustomerType())) {
+            if (customer.getStir() == null || customer.getStir().isBlank()) {
+                throw new CustomerException(400, messageService.getMessage("customer.stir.required", language));
+            }
+        }
+    }
+
     private String normalizePhone(String phone) {
         return phone == null || phone.isBlank() ? null : phone.strip();
     }
@@ -290,9 +315,21 @@ public class CustomerServiceImpl implements CustomerService {
             amountByCurrency = debt == null ? Map.of() : debt.getAmountByCurrency();
             unpaidInvoiceCount = debt == null ? 0L : debt.getUnpaidInvoiceCount();
         }
-        return new CustomerResponse(customer.getId(), customer.getCompany().getId(), customer.getName(),
-                customer.getContractNumber(), customer.getPhone(), customer.getPaymentTermDays(), contract,
-                customer.getCreatedDate(), customer.getModifiedDate(), amountByCurrency,
-                debt == null ? null : debt.getNearestDueDate(), unpaidInvoiceCount);
+        return new CustomerResponse(
+                customer.getId(),
+                customer.getCompany().getId(),
+                customer.getName(),
+                customer.getContractNumber(),
+                customer.getPhone(),
+                customer.getPaymentTermDays(),
+                contract,
+                customer.getCreatedDate(),
+                customer.getModifiedDate(),
+                amountByCurrency,
+                debt == null ? null : debt.getNearestDueDate(),
+                unpaidInvoiceCount,
+                customer.getCustomerType(),
+                customer.getStir()
+            );
     }
 }

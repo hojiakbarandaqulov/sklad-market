@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.example.dto.order.*;
 import org.example.entity.OrderInvoice;
 import org.example.exp.AppBadException;
+import org.example.mapper.SaleTermsMapper;
+import org.example.utils.SalePricing;
 import org.example.exp.AppNotFoundException;
 import org.example.exp.AppConflictException;
 import org.example.repository.OrderInvoiceRepository;
@@ -689,6 +691,20 @@ public class OrderServiceImpl implements OrderService {
     @Override
     public OrderResponse acceptLead(Long leadId, LeadAcceptRequest request,
             String authorization, AppLanguage language) {
+        SellerWorkflowClient.Lead lead = loadLeadForAcceptance(leadId, authorization, language);
+        validateLeadItems(lead, request, language);
+        String termsPayload = SaleTermsMapper.write(request.saleTerms(), objectMapper);
+        OrderCreateRequest createRequest = createLeadOrderRequest(lead, request, language);
+        Long orderId = findOrCreateLeadOrder(lead, createRequest, termsPayload, language);
+        OrderResponse response = resume(orderId, language);
+        if (!Set.of(OrderStatus.RESERVED, OrderStatus.FINALIZING, OrderStatus.SHIPPED).contains(response.status())) {
+            throw new AppConflictException(messageService.getMessage("sale.lead.unreserved", language));
+        }
+        return response;
+    }
+
+    private SellerWorkflowClient.Lead loadLeadForAcceptance(
+            Long leadId, String authorization, AppLanguage language) {
         SellerWorkflowClient.LeadEnvelope envelope = callRemoteService(
                 "lead.details", () -> leads.lead(leadId, authorization), language);
         if (envelope == null || !Boolean.TRUE.equals(envelope.success()) || envelope.data() == null
@@ -703,15 +719,24 @@ public class OrderServiceImpl implements OrderService {
             throw new AccessDeniedException(messageService.getMessage("order.access.denied", language));
         }
         requireActiveCompanyOwner(lead.companyId(), sellerId, language);
-        validateLeadItems(lead, request, language);
-        OrderCreateRequest createRequest = new OrderCreateRequest(lead.companyId(), "lead:" + leadId,
-                lead.deliveryAddress(), null, null, lead.comment(), request.items());
-        Long orderId = findOrCreateLeadOrder(lead, createRequest, language);
-        OrderResponse response = resume(orderId, language);
-        if (!Set.of(OrderStatus.RESERVED, OrderStatus.FINALIZING, OrderStatus.SHIPPED).contains(response.status())) {
-            throw new AppConflictException(messageService.getMessage("sale.lead.unreserved", language));
+        return lead;
+    }
+
+    // Eski so'rovda lead manzili, yangi so'rovda kelishilgan yetkazish shartlari olinadi.
+    private OrderCreateRequest createLeadOrderRequest(
+            SellerWorkflowClient.Lead lead, LeadAcceptRequest request, AppLanguage language) {
+        String address = lead.deliveryAddress();
+        BigDecimal longitude = null;
+        BigDecimal latitude = null;
+        if (request.saleTerms() != null) {
+            new SaleRequestValidator(messageService).validate(
+                    SaleTermsMapper.reservationRequest(request.saleTerms()), language);
+            address = request.saleTerms().deliveryAddress();
+            longitude = request.saleTerms().longitude();
+            latitude = request.saleTerms().latitude();
         }
-        return response;
+        return new OrderCreateRequest(lead.companyId(), "lead:" + lead.id(),
+                address, longitude, latitude, lead.comment(), request.items());
     }
 
     private void validateLeadItems(SellerWorkflowClient.Lead lead, LeadAcceptRequest request, AppLanguage language) {
@@ -743,9 +768,9 @@ public class OrderServiceImpl implements OrderService {
         }
     }
 
-    private Long findOrCreateLeadOrder(SellerWorkflowClient.Lead lead, OrderCreateRequest request, AppLanguage language) {
+    private Long findOrCreateLeadOrder(SellerWorkflowClient.Lead lead, OrderCreateRequest request, String termsPayload, AppLanguage language) {
         Long leadId = lead.id();
-        String hash = OrderRequestUtils.createRequestHash(request);
+        String hash = OrderRequestUtils.createRequestHash(request, termsPayload);
         Optional<Order> existing = orderRepository.findByLeadId(leadId);
         if (existing.isPresent()) {
             validateSameRequest(existing.get(), hash, language);
@@ -756,6 +781,11 @@ public class OrderServiceImpl implements OrderService {
         }
         Order order = prepareOrder(request, lead.buyerId(), request.idempotencyKey(), hash, language);
         order.setLeadId(leadId);
+        order.setSaleTerms(termsPayload);
+        if (termsPayload != null) {
+            order.setTotalAmount(SalePricing.total(order.getTotalAmount(),
+                    SaleTermsMapper.read(termsPayload, objectMapper)));
+        }
         try {
             return transactionTemplate.execute(transaction -> orderRepository.saveAndFlush(order).getId());
         } catch (DataIntegrityViolationException exception) {

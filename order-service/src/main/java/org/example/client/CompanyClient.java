@@ -12,7 +12,9 @@ public interface CompanyClient {
     Summary summary(@PathVariable("id") Long id);
 
     @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
-    record Summary(Long id, String name) {}
+    record Summary(Long id, String name, String stir) {
+        public Summary(Long id, String name) { this(id, name, null); }
+    }
 
     @GetMapping("/internal/companies/{id}/ownership-check")
     Ownership ownership(@PathVariable Long id, @RequestParam Long sellerId);

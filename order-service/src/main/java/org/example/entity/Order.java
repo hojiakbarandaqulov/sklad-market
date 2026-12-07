@@ -50,6 +50,10 @@ public class Order {
     @Column(length = 2000)
     private String deliveryAddress;
 
+    // Qabul qilishdagi kelishuv JSON ko‘rinishida. Eski buyurtmalarda null.
+    @Column(length = 8000)
+    private String saleTerms;
+
     @Column(precision = 10, scale = 7)
     private BigDecimal longitude;
 
