@@ -6,6 +6,7 @@ import lombok.Setter;
 
 @Getter
 @Setter
+@com.fasterxml.jackson.annotation.JsonIgnoreProperties("customerType")
 public class CustomerCreateRequest {
     @NotNull @Positive
     private Long companyId;
@@ -13,8 +14,6 @@ public class CustomerCreateRequest {
     @NotBlank @Size(max = 255)
     private String name;
 
-    @Pattern(regexp = "INDIVIDUAL|COMPANY")
-    private String customerType;
     @Size(max = 32)
     private String stir;
 

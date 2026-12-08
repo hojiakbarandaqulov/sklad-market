@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
+@com.fasterxml.jackson.annotation.JsonIgnoreProperties("buyerType")
 public record InvoiceResponse(
 
         // Invoice va buyurtma identifikatorlari.
@@ -65,7 +66,6 @@ public record InvoiceResponse(
         // Sotuv paytidagi tomonlar rekvizitlari.
         // Sotuv paytidagi rekvizitlar. Keyinchalik profil o‘zgarsa ham chek o‘zgarmaydi.
         String sellerStir,
-        String buyerType,
         String buyerStir,
         Long buyerCompanyId
 ) {
@@ -81,7 +81,7 @@ public record InvoiceResponse(
         this(number, orderId, companyId, buyerId, leadId, currency, buyerName, buyerPhone,
                 deliveryMethod, deliveryAddress, longitude, latitude, paymentMethod, paymentStatus,
                 customerId, companyName, contractNumber, paymentDueDate, attachmentId, totalAmount,
-                issuedAt, items, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+                issuedAt, items, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     public record Item(

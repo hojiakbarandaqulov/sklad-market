@@ -631,13 +631,11 @@ class OrderApiTest {
         verify(control,times(1)).complete(eq(id),any(),anyString());
     }
 
-    @Test void companyBuyerTaxIdentityIsRequiredCheckedAndFrozen() throws Exception {
+    @Test void companyBuyerTaxIdentityIsCheckedWithoutBuyerTypeAndFrozen() throws Exception {
         long id = create("buyer-tax", "2");
         when(companies.summary(1L)).thenReturn(new CompanyClient.Summary(1L,"Seller","123456789"));
         var payload = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(salePayload("tax-sale"));
         var identity = payload.putObject("buyerIdentity");
-        identity.put("type", "COMPANY");
-        call(post(root(id)+"/complete-sale").content(json.writeValueAsString(payload)),"seller",400);
         identity.put("companyId",2);
         when(companies.ownership(2L,7L)).thenReturn(new CompanyClient.Ownership(2L,true,false,true));
         when(companies.summary(2L)).thenReturn(new CompanyClient.Summary(2L,"Buyer company","987654321"));
@@ -645,6 +643,7 @@ class OrderApiTest {
         when(companies.ownership(2L,7L)).thenReturn(new CompanyClient.Ownership(2L,true,true,true));
         when(control.complete(eq(id),any(),anyString())).thenAnswer(c -> {remoteStates.put(id,"COMMITTED");return reservation(id);});
         var invoice = data(call(post(root(id)+"/complete-sale").content(json.writeValueAsString(payload)),"seller",200));
+        assertThat(invoice.has("buyerType")).isFalse();
         assertThat(invoice.path("buyerStir").asText()).isEqualTo("987654321");
         assertThat(invoice.path("buyerCompanyId").asLong()).isEqualTo(2);
         identity.put("stir", "111111111");
@@ -664,6 +663,38 @@ class OrderApiTest {
         call(post("/internal/orders/leads/92/accept").content(request),"seller",400);
         assertThat(orders.count()).isZero();
         verifyNoInteractions(control);
+    }
+
+    @Test void legacyBuyerTypeIsIgnoredAndOldInvoiceCanBeRetriedWithoutSelectingType() throws Exception {
+        long id = create("legacy-buyer-type", "2");
+        when(companies.summary(1L)).thenReturn(new CompanyClient.Summary(1L,"Seller","987654321"));
+        when(control.complete(eq(id),any(),anyString())).thenAnswer(c -> {
+            remoteStates.put(id,"COMMITTED");
+            return reservation(id);
+        });
+        var request = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(salePayload("legacy-type-key"));
+        var identity = request.putObject("buyerIdentity");
+        identity.put("type", "COMPANY");
+        identity.put("stir", "123456789");
+        var invoice = data(call(post(root(id)+"/complete-sale").content(json.writeValueAsString(request)),"seller",200));
+        assertThat(invoice.has("buyerType")).isFalse();
+        assertThat(invoice.path("buyerStir").asText()).isEqualTo("123456789");
+
+        // Avvalgi versiyadagi canonical JSON. U eski baza hash'ining formatini qayd qiladi.
+        String oldRequest = "{\"idempotencyKey\":\"\",\"paymentMethod\":\"CASH\",\"customerId\":null,\"buyerName\":\"Buyer\",\"buyerPhone\":null,\"deliveryMethod\":\"PICKUP\",\"deliveryAddress\":null,\"attachmentId\":null,\"items\":[{\"productId\":100,\"quantity\":1,\"unitPrice\":1.5E+4}],\"buyerIdentity\":{\"type\":\"COMPANY\",\"stir\":\"123456789\",\"companyId\":null}}";
+        String oldHash = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                .digest(oldRequest.getBytes(StandardCharsets.UTF_8)));
+        var oldInvoice = ((com.fasterxml.jackson.databind.node.ObjectNode) invoice).deepCopy();
+        oldInvoice.put("buyerType", "COMPANY");
+        jdbc.update("UPDATE order_invoices SET request_hash = ?, payload = ? WHERE order_id = ?",
+                oldHash, json.writeValueAsString(oldInvoice), id);
+        identity.remove("type");
+        assertThat(data(call(get(root(id)+"/invoice"),"buyer",200))).isEqualTo(invoice);
+        assertThat(data(call(post(root(id)+"/complete-sale").content(json.writeValueAsString(request)),"seller",200)))
+                .isEqualTo(invoice);
+        identity.put("stir", "111111111");
+        call(post(root(id)+"/complete-sale").content(json.writeValueAsString(request)),"seller",409);
+        verify(control,times(1)).complete(eq(id),any(),anyString());
     }
 
     private String salePayload(String key) {

@@ -90,8 +90,8 @@ public record SaleRequest(
     }
 
     // Kompaniya ID berilsa backend STIRni company-service'dan tekshirib oladi.
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties("type")
     public record BuyerIdentity(
-            @NotNull @Pattern(regexp="INDIVIDUAL|COMPANY") String type,
             @Size(max=32) String stir,
             @Positive Long companyId
     ) {}

@@ -129,31 +129,26 @@ class CustomerServiceTest {
     }
 
     @Test
-    void companyCustomerRequiresTaxIdAndReturnsItAfterSaving() {
+    void customerCanBeCreatedWithoutTypeAndWithOptionalTaxId() {
         var request = new CustomerCreateRequest();
         request.setCompanyId(7L);
-        request.setName("Company buyer");
+        request.setName("Buyer name");
         request.setContractNumber("SH-2");
         request.setPaymentTermDays(15);
-        request.setCustomerType("COMPANY");
-        assertEquals(400, assertThrows(CustomerException.class,
-                () -> service.create(request, null, AppLanguage.UZ)).getStatus());
-        verify(customers, never()).saveAndFlush(any());
+        var withoutStir = service.create(request, null, AppLanguage.UZ);
+        assertEquals("Buyer name", withoutStir.name());
+        assertNull(withoutStir.stir());
         request.setStir(" 123456789 ");
-        var saved = service.create(request, null, AppLanguage.UZ);
-        assertEquals("COMPANY", saved.customerType());
-        assertEquals("123456789", saved.stir());
+        assertEquals("123456789", service.create(request, null, AppLanguage.UZ).stir());
     }
 
     @Test
-    void patchCannotClearCompanyTaxIdButIndividualCanHaveNoTaxId() {
-        customer.setCustomerType("COMPANY");
+    void patchKeepsOmittedTaxIdAndAllowsClearingItWithoutType() {
         customer.setStir("123456789");
-        var clearTax = new org.example.dto.customer.CustomerUpdateRequest(null,null,null,null,null,"");
-        assertEquals(400, assertThrows(CustomerException.class,
-                () -> service.update(101L, clearTax, AppLanguage.UZ)).getStatus());
-        var individual = new org.example.dto.customer.CustomerUpdateRequest(null,null,null,null,"INDIVIDUAL","");
-        assertEquals("INDIVIDUAL", service.update(101L, individual, AppLanguage.UZ).customerType());
+        var omitted = new org.example.dto.customer.CustomerUpdateRequest(null,null,null,null);
+        assertEquals("123456789", service.update(101L, omitted, AppLanguage.UZ).stir());
+        var clearTax = new org.example.dto.customer.CustomerUpdateRequest(null,null,null,null,"");
+        assertNull(service.update(101L, clearTax, AppLanguage.UZ).stir());
     }
 
     @Test
