@@ -100,7 +100,7 @@ public class OrderSaleServiceImpl implements OrderSaleService {
         request = SaleTermsMapper.merge(request,
                 SaleTermsMapper.read(order.getSaleTerms(), json));
         new SaleRequestValidator(messageService).validate(request, language);
-        String requestHash = createRequestHash(request);
+        String requestHash = resolveRequestHash(id, request);
         if (needsSalePlan(id, request.idempotencyKey(), requestHash, language)) {
             OrderResponse current = orderService.get(id, language);
             if (current.status() == OrderStatus.RESERVED) {
@@ -470,7 +470,6 @@ public class OrderSaleServiceImpl implements OrderSaleService {
                 totals.deliveryVatAmount(),
                 totals.amountWithoutVat(),
                 sellerStir,
-                buyerTax.type(),
                 buyerTax.stir(),
                 buyerTax.companyId()
             );
@@ -536,26 +535,19 @@ public class OrderSaleServiceImpl implements OrderSaleService {
     ) {}
 
     private record BuyerTax(
-            String type,
             String stir,
             Long companyId
     ) {}
 
     // Customer.companyId sotuvchining kompaniyasi. Uni xaridor kompaniyasi deb ishlatmaymiz.
     private BuyerTax buyerTax(Order order, SaleRequest request, SaleCustomerClient.Customer customer, AppLanguage language) {
-        String type = null;
         String stir = null;
         Long companyId = null;
         if (customer != null) {
-            type = customer.customerType();
             stir = customer.stir();
         }
         if (request.buyerIdentity() != null) {
             SaleRequest.BuyerIdentity identity = request.buyerIdentity();
-            if (type != null && !type.equals(identity.type())) {
-                throw new AppBadException(messageService.getMessage("sale.buyer.identity.invalid", language));
-            }
-            type = identity.type();
             if (identity.stir() != null) {
                 String supplied = OrderRequestUtils.normalizeText(identity.stir());
                 if (stir != null && !stir.equals(supplied)) {
@@ -565,20 +557,14 @@ public class OrderSaleServiceImpl implements OrderSaleService {
             }
             companyId = identity.companyId();
             if (companyId != null) {
-                stir = loadBuyerCompanyStir(order, type, stir, companyId, language);
+                stir = loadBuyerCompanyStir(order, stir, companyId, language);
             }
         }
-        if ("COMPANY".equals(type) && blank(stir)) {
-            throw new AppBadException(messageService.getMessage("sale.buyer.stir.required", language));
-        }
-        return new BuyerTax(type, OrderRequestUtils.normalizeText(stir), companyId);
+        return new BuyerTax(OrderRequestUtils.normalizeText(stir), companyId);
     }
 
-    private String loadBuyerCompanyStir(Order order, String type, String stir,
+    private String loadBuyerCompanyStir(Order order, String stir,
             Long companyId, AppLanguage language) {
-        if (!"COMPANY".equals(type)) {
-            throw new AppBadException(messageService.getMessage("sale.buyer.identity.invalid", language));
-        }
         CompanyClient.Ownership ownership;
         CompanyClient.Summary buyer;
         try {
@@ -593,6 +579,9 @@ public class OrderSaleServiceImpl implements OrderSaleService {
         }
         if (stir != null && !stir.equals(buyer.stir())) {
             throw new AppBadException(messageService.getMessage("sale.buyer.identity.invalid", language));
+        }
+        if (blank(buyer.stir())) {
+            throw new AppBadException(messageService.getMessage("sale.buyer.stir.required", language));
         }
         return buyer.stir();
 
@@ -664,7 +653,22 @@ public class OrderSaleServiceImpl implements OrderSaleService {
         return orders.lock(id).orElseThrow(() -> new AppNotFoundException(messageService.getMessage("order.order.not.found", language)));
     }
 
-    private String createRequestHash(SaleRequest request) {
+    private String resolveRequestHash(Long orderId, SaleRequest request) {
+        String currentHash = createRequestHash(request, null);
+        OrderInvoice existing = invoices.findById(orderId).orElse(null);
+        if (existing == null || existing.getRequestHash().equals(currentHash) || request.buyerIdentity() == null) {
+            return currentHash;
+        }
+        // Oldingi versiya type ni hash'ga yozgan. Qolgan barcha maydonlar aynan bir xil bo'lishi shart.
+        for (String oldType : List.of("INDIVIDUAL", "COMPANY")) {
+            if (existing.getRequestHash().equals(createRequestHash(request, oldType))) {
+                return existing.getRequestHash();
+            }
+        }
+        return currentHash;
+    }
+
+    private String createRequestHash(SaleRequest request, String legacyType) {
         BigDecimal longitude = null;
         BigDecimal latitude = null;
         if (request.deliveryMethod() == SaleRequest.DeliveryMethod.DELIVERY) {
@@ -688,8 +692,17 @@ public class OrderSaleServiceImpl implements OrderSaleService {
                 request.vatMode(), normalizeDecimal(request.vatRate()), request.deliveryPriceMode(),
                 normalizeDecimal(request.deliveryAmount()), request.deliveryVatMode(),
                 normalizeDecimal(request.deliveryVatRate()), OrderRequestUtils.normalizeText(request.vehicleNumber()), canonicalBuyer(request.buyerIdentity()));
+        String payload = write(canonical);
+        if (legacyType != null && canonical.buyerIdentity() != null) {
+            com.fasterxml.jackson.databind.node.ObjectNode root = json.valueToTree(canonical);
+            com.fasterxml.jackson.databind.node.ObjectNode oldIdentity = json.createObjectNode();
+            oldIdentity.put("type", legacyType);
+            oldIdentity.setAll((com.fasterxml.jackson.databind.node.ObjectNode) root.get("buyerIdentity"));
+            root.set("buyerIdentity", oldIdentity);
+            payload = write(root);
+        }
         try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(write(canonical).getBytes(StandardCharsets.UTF_8)));
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(payload.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException ex) {
             throw new IllegalStateException(ex);
         }
@@ -699,7 +712,7 @@ public class OrderSaleServiceImpl implements OrderSaleService {
         if (identity == null) {
             return null;
         }
-        return new SaleRequest.BuyerIdentity(identity.type(), OrderRequestUtils.normalizeText(identity.stir()), identity.companyId());
+        return new SaleRequest.BuyerIdentity(OrderRequestUtils.normalizeText(identity.stir()), identity.companyId());
     }
 
     // 12 va 12.00 bir xil qiymat. Qayta so'rovda bekorga konflikt chiqmasin.

@@ -11,6 +11,30 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class CompanyMigrationHistoryTest {
     @Test
+    void removingTypeRulesPreservesExistingCustomersAndTaxIds() throws Exception {
+        try (var connection = java.sql.DriverManager.getConnection("jdbc:h2:mem:no_customer_type;MODE=PostgreSQL")) {
+            var sql = connection.createStatement();
+            sql.execute("CREATE TABLE customer (id BIGINT PRIMARY KEY)");
+            for (String file : new String[]{"V8__customer_tax_identity.sql", "V9__remove_customer_type_rules.sql"}) {
+                try (var resource = getClass().getClassLoader().getResourceAsStream("db/migration/" + file)) {
+                    assertNotNull(resource);
+                    for (String statement : new String(resource.readAllBytes(), StandardCharsets.UTF_8).split(";")) {
+                        if (!statement.isBlank()) sql.execute(statement);
+                    }
+                }
+                if (file.startsWith("V8")) {
+                    sql.execute("INSERT INTO customer VALUES (1, 'COMPANY', '123456789')");
+                }
+            }
+            var saved = sql.executeQuery("SELECT stir FROM customer WHERE id = 1");
+            assertTrue(saved.next());
+            assertEquals("123456789", saved.getString(1));
+            sql.execute("UPDATE customer SET stir = NULL WHERE id = 1");
+            sql.execute("INSERT INTO customer (id) VALUES (2)");
+        }
+    }
+
+    @Test
     void taxIdentityMigrationPreservesOldRowsAndRejectsCompanyWithoutTaxId() throws Exception {
         try (var connection = java.sql.DriverManager.getConnection("jdbc:h2:mem:tax_migration;MODE=PostgreSQL")) {
             var sql = connection.createStatement();

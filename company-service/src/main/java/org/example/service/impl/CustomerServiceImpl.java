@@ -71,7 +71,7 @@ public class CustomerServiceImpl implements CustomerService {
         customer.setContractNumber(request.getContractNumber().strip());
         customer.setPhone(normalizePhone(request.getPhone()));
         customer.setPaymentTermDays(request.getPaymentTermDays());
-        applyTaxIdentity(customer, request.getCustomerType(), request.getStir(), language);
+        applyStir(customer, request.getStir());
         if (file != null) {
             attach(customer, file, language);
         }
@@ -170,7 +170,7 @@ public class CustomerServiceImpl implements CustomerService {
         if (request.paymentTermDays() != null) {
             customer.setPaymentTermDays(request.paymentTermDays());
         }
-        applyTaxIdentity(customer, request.customerType(), request.stir(), language);
+        applyStir(customer, request.stir());
         return response(customers.saveAndFlush(customer));
     }
 
@@ -282,19 +282,16 @@ public class CustomerServiceImpl implements CustomerService {
         }
     }
 
-    // PATCH faqat yuborilgan qiymatlarni o'zgartiradi. Eski mijozlarni taxminan kompaniya deb belgilamaymiz.
-    private void applyTaxIdentity(Customer customer, String type, String stir, AppLanguage language) {
-        if (type != null) {
-            customer.setCustomerType(type);
+    // PATCHda yuborilmagan STIR saqlanadi. Bo'sh satr rekvizitni tozalaydi.
+    private void applyStir(Customer customer, String stir) {
+        if (stir == null) {
+            return;
         }
-        if (stir != null) {
-            customer.setStir(stir.strip());
+        if (stir.isBlank()) {
+            customer.setStir(null);
+            return;
         }
-        if ("COMPANY".equals(customer.getCustomerType())) {
-            if (customer.getStir() == null || customer.getStir().isBlank()) {
-                throw new CustomerException(400, messageService.getMessage("customer.stir.required", language));
-            }
-        }
+        customer.setStir(stir.strip());
     }
 
     private String normalizePhone(String phone) {
@@ -328,7 +325,6 @@ public class CustomerServiceImpl implements CustomerService {
                 amountByCurrency,
                 debt == null ? null : debt.getNearestDueDate(),
                 unpaidInvoiceCount,
-                customer.getCustomerType(),
                 customer.getStir()
             );
     }

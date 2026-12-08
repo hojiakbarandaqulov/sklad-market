@@ -23,9 +23,7 @@ public class Customer extends BaseEntity {
     @Column(length = 30)
     private String phone;
 
-    // Eski mijozlarda tur noma’lum. COMPANY tanlansa STIR majburiy.
-    @Column(length = 16)
-    private String customerType;
+    // Xaridorning STIR rekviziti. Xaridor turi tanlanmaydi.
     @Column(length = 32)
     private String stir;
 
