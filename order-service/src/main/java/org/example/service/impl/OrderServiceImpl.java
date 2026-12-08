@@ -17,6 +17,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.example.client.CompanyClient;
 import org.example.client.ControlClient;
 import org.example.client.ProductClient;
+import org.example.client.SaleCustomerClient;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.example.entity.Order;
 import org.example.entity.OrderItem;
 import org.example.enums.OrderStatus;
@@ -73,6 +76,7 @@ public class OrderServiceImpl implements OrderService {
     private final ResourceBundleService messageService;
     private final SellerWorkflowClient leads;
     private final ObjectMapper objectMapper;
+    private final SaleCustomerClient customers;
 
     public OrderServiceImpl(
             OrderRepository orderRepository, OrderInvoiceRepository orderInvoiceRepository,
@@ -84,10 +88,11 @@ public class OrderServiceImpl implements OrderService {
             OrderMapper orderMapper,
             ResourceBundleService messageService,
             SellerWorkflowClient leads,
-            @Value("${order.reservation-ttl}") Duration reservationDuration, ObjectMapper objectMapper
+            @Value("${order.reservation-ttl}") Duration reservationDuration, ObjectMapper objectMapper, SaleCustomerClient customers
     ) {
         this.orderInvoiceRepository = orderInvoiceRepository;
         this.objectMapper = objectMapper;
+        this.customers = customers;
         validateReservationDuration(reservationDuration);
 
         this.orderRepository = orderRepository;
@@ -306,6 +311,12 @@ public class OrderServiceImpl implements OrderService {
 
         order.setBuyerId(buyerId);
         order.setCompanyId(request.companyId());
+        order.setPaymentMethod(request.paymentMethod());
+        order.setCustomerId(request.customerId());
+        order.setBuyerName(OrderRequestUtils.normalizeText(request.buyerName()));
+        order.setBuyerPhone(OrderRequestUtils.normalizeText(request.buyerPhone()));
+        order.setDeliveryMethod(request.deliveryMethod());
+        validateCustomerSelection(order, language);
         order.setIdempotencyKey(idempotencyKey);
         order.setRequestHash(requestHash);
         order.setStatus(OrderStatus.RESERVING);
@@ -319,6 +330,39 @@ public class OrderServiceImpl implements OrderService {
 
         addOrderItems(order, request.items(), language);
         return order;
+    }
+
+    // Mijoz sotuvchining ro'yxatidan tanlanadi; boshqa kompaniya mijozini ulab bo'lmaydi.
+    private void validateCustomerSelection(Order order, AppLanguage language) {
+        boolean credit = order.getPaymentMethod() == SaleRequest.PaymentMethod.CREDIT;
+        if (order.getCustomerId() == null) {
+            if (credit) {
+                throw new AppConflictException(messageService.getMessage("sale.contract.required", language));
+            }
+            return;
+        }
+        if (!SpringSecurityUtil.isSeller()) {
+            throw new AccessDeniedException(messageService.getMessage("sale.customer.mismatch", language));
+        }
+        requireActiveCompanyOwner(order.getCompanyId(), order.getBuyerId(), language);
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (!(authentication instanceof JwtAuthenticationToken jwt)) {
+            throw new AccessDeniedException("order.profile.required");
+        }
+        var result = callRemoteService("customer.details",
+                () -> customers.get(order.getCustomerId(), "Bearer " + jwt.getToken().getTokenValue()), language);
+        if (result == null || !Boolean.TRUE.equals(result.success()) || result.data() == null
+                || !order.getCustomerId().equals(result.data().id())
+                || !order.getCompanyId().equals(result.data().companyId())) {
+            throw new AccessDeniedException(messageService.getMessage("sale.customer.mismatch", language));
+        }
+        var customer = result.data();
+        if (credit && (OrderRequestUtils.normalizeText(customer.contractNumber()) == null
+                || customer.paymentTermDays() == null || customer.paymentTermDays() < 1)) {
+            throw new AppConflictException(messageService.getMessage("sale.contract.required", language));
+        }
+        if (order.getBuyerName() == null) order.setBuyerName(customer.name());
+        if (order.getBuyerPhone() == null) order.setBuyerPhone(customer.phone());
     }
 
     private void addOrderItems(Order order, List<OrderCreateRequest.Item> requestedItems, AppLanguage language) {

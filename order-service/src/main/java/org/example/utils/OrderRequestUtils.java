@@ -45,6 +45,18 @@ public final class OrderRequestUtils {
             appendText(requestContent, request.latitude().stripTrailingZeros().toPlainString());
         }
 
+        // Yangi maydonlar bo'lmasa eski idempotency hash o'zgarmaydi.
+        if (request.paymentMethod() != null || request.customerId() != null
+                || normalizeText(request.buyerName()) != null || normalizeText(request.buyerPhone()) != null
+                || request.deliveryMethod() != null) {
+            requestContent.append("buyer-selection;");
+            appendText(requestContent, request.paymentMethod() == null ? null : request.paymentMethod().name());
+            appendText(requestContent, request.customerId() == null ? null : request.customerId().toString());
+            appendText(requestContent, normalizeText(request.buyerName()));
+            appendText(requestContent, normalizeText(request.buyerPhone()));
+            appendText(requestContent, request.deliveryMethod() == null ? null : request.deliveryMethod().name());
+        }
+
         List<OrderCreateRequest.Item> sortedItems = new ArrayList<>(request.items());
         sortedItems.sort(Comparator.comparing(OrderCreateRequest.Item::productId));
 

@@ -49,7 +49,9 @@ public class OrderMapper {
                 order.getCancelledAt(),
                 order.getFailureReason() == null ? null : messageService.getMessage(order.getFailureReason(), language),
                 items,
-                SaleTermsMapper.read(order.getSaleTerms(), json)
+                SaleTermsMapper.read(order.getSaleTerms(), json),
+                order.getPaymentMethod(), order.getCustomerId(), order.getBuyerName(),
+                order.getBuyerPhone(), order.getDeliveryMethod()
         );
     }
 

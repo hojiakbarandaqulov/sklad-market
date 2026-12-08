@@ -265,6 +265,55 @@ class OrderApiTest {
     private long create(String key, String qty) throws Exception {
         return data(call(post("/api/v1/orders").content(payload(key, qty)), "buyer", 200)).path("id").asLong();
     }
+    @Test void orderKeepsBuyerSelectionAndCheckoutLoadsSavedContract() throws Exception {
+        when(saleCustomers.get(5L, "Bearer seller")).thenReturn(new SaleCustomerClient.Envelope(true,
+                new SaleCustomerClient.Customer(5L, 1L, "Buyer Company", "+998901234567", "CT-5", 30)));
+        var request = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(payload("saved-selection", "2"));
+        request.put("paymentMethod", "CREDIT").put("customerId", 5).put("deliveryMethod", "PICKUP");
+        var created = data(call(post("/api/v1/orders").content(json.writeValueAsString(request)), "seller", 200));
+        long id = created.path("id").asLong();
+        assertThat(created.path("paymentMethod").asText()).isEqualTo("CREDIT");
+        assertThat(created.path("customerId").asLong()).isEqualTo(5L);
+        assertThat(created.path("buyerName").asText()).isEqualTo("Buyer Company");
+        assertThat(created.path("buyerPhone").asText()).isEqualTo("+998901234567");
+        assertThat(created.path("deliveryMethod").asText()).isEqualTo("PICKUP");
+        assertThat(orders.findById(id).orElseThrow().getCustomerId()).isEqualTo(5L);
+        when(control.availability(id, 1L, "UZ")).thenReturn(List.of(
+                new ControlClient.Availability(100L, new BigDecimal("2"), new BigDecimal("5"), new BigDecimal("7"))));
+        var checkout = data(call(get(root(id) + "/checkout"), "seller", 200));
+        assertThat(checkout.path("customer").path("contractNumber").asText()).isEqualTo("CT-5");
+        assertThat(checkout.path("order").path("paymentMethod").asText()).isEqualTo("CREDIT");
+    }
+
+    @Test void creditNeedsContractAndCustomerMustBelongToSeller() throws Exception {
+        var request = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(payload("credit-validation", "2"));
+        request.put("paymentMethod", "CREDIT");
+        call(post("/api/v1/orders").content(json.writeValueAsString(request)), "seller", 409);
+        request.put("customerId", 5);
+        when(saleCustomers.get(5L, "Bearer seller")).thenReturn(new SaleCustomerClient.Envelope(true,
+                new SaleCustomerClient.Customer(5L, 1L, "Buyer", "123", "", 30)));
+        call(post("/api/v1/orders").content(json.writeValueAsString(request)), "seller", 409);
+        when(saleCustomers.get(5L, "Bearer seller")).thenReturn(new SaleCustomerClient.Envelope(true,
+                new SaleCustomerClient.Customer(5L, 2L, "Other company", "123", "CT-5", 30)));
+        call(post("/api/v1/orders").content(json.writeValueAsString(request)), "seller", 403);
+        call(post("/api/v1/orders").content(json.writeValueAsString(request)), "buyer", 403);
+        assertThat(orders.count()).isZero();
+        verifyNoInteractions(control);
+    }
+
+    @Test void retryKeepsSelectionAndRejectsChangedPayment() throws Exception {
+        var request = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(payload("selection-retry", "2"));
+        request.put("paymentMethod", "CASH").put("buyerName", " Buyer ").put("buyerPhone", "123")
+                .put("deliveryMethod", "PICKUP");
+        var first = data(call(post("/api/v1/orders").content(json.writeValueAsString(request)), "seller", 200));
+        request.put("buyerName", "Buyer");
+        var retry = data(call(post("/api/v1/orders").content(json.writeValueAsString(request)), "seller", 200));
+        assertThat(retry.path("id").asLong()).isEqualTo(first.path("id").asLong());
+        request.put("paymentMethod", "TRANSFER");
+        call(post("/api/v1/orders").content(json.writeValueAsString(request)), "seller", 409);
+        assertThat(orders.count()).isEqualTo(1);
+    }
+
     private String payload(String key, String qty) throws Exception {
         return json.writeValueAsString(Map.of("companyId", 1, "idempotencyKey", key, "deliveryAddress", "Toshkent",
                 "longitude", new BigDecimal("69.240073"), "latitude", new BigDecimal("41.299496"),

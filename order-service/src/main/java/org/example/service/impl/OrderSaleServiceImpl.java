@@ -88,8 +88,9 @@ public class OrderSaleServiceImpl implements OrderSaleService {
             throw new AppServiceUnavailableException(messageService.getMessage("order.dependency.unavailable", language), "operation=control.availability failure=invalid_response");
         }
         SaleCustomerClient.Customer customer = null;
-        if (customerId != null) {
-            customer = customer(customerId, order.getCompanyId(), auth, language);
+        Long selectedCustomerId = customerId != null ? customerId : order.getCustomerId();
+        if (selectedCustomerId != null) {
+            customer = customer(selectedCustomerId, order.getCompanyId(), auth, language);
         }
         return new CheckoutResponse(response, available, List.of(SaleRequest.PaymentMethod.values()), customer);
     }

@@ -21,4 +21,5 @@ public class OrderCostumerDebitController {
                                                                       @RequestHeader(value = "Accept-Language", defaultValue = "UZ") AppLanguage language){
         return ApiResponse.successResponse(orderService.orderCustomerDebit(companyId,language));
     }
+
 }

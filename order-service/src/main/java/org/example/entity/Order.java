@@ -1,6 +1,7 @@
 package org.example.entity;
 
 import jakarta.persistence.*;
+import org.example.dto.order.SaleRequest;
 import org.example.enums.OrderStatus;
 import lombok.Getter;
 import lombok.Setter;
@@ -26,6 +27,19 @@ public class Order {
     private Long buyerId;
     @Column(unique=true)
     private Long leadId;
+
+    // Buyurtmada tanlangan qiymatlar. Eski yozuvlarda null qoladi.
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private SaleRequest.PaymentMethod paymentMethod;
+    private Long customerId;
+    @Column(length = 120)
+    private String buyerName;
+    @Column(length = 32)
+    private String buyerPhone;
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private SaleRequest.DeliveryMethod deliveryMethod;
 
     @Column(nullable = false)
     private Long companyId;
