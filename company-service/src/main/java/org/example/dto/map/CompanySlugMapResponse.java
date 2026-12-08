@@ -16,6 +16,7 @@ public class CompanySlugMapResponse {
     private Long id;
     private String name;
     private String slug;
+    private String stir;
     private VerificationStatus status;
     private Long regionId;
     private Long districtId;

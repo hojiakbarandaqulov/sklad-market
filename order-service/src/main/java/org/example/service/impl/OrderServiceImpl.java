@@ -388,7 +388,8 @@ public class OrderServiceImpl implements OrderService {
             BigDecimal minimumQuantity = BigDecimal.valueOf(product.minimumQuantity());
 
             if (requestedItem.quantity().compareTo(minimumQuantity) < 0) {
-                throw new AppBadException(messageService.getMessage("order.quantity.minimum", language),
+                throw new AppBadException(messageService.getMessage("order.quantity.minimum", language)
+                                .formatted(product.minimumQuantity()),
                         "operation=product.quantity-check productId=" + product.id()
                                 + " quantity=" + requestedItem.quantity() + " minimum=" + minimumQuantity);
             }

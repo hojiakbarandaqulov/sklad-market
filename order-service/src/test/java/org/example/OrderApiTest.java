@@ -450,7 +450,7 @@ class OrderApiTest {
         String body = "{\"idempotencyKey\":\"press-accept\",\"buyerAgreementConfirmed\":false,\"items\":[{\"productId\":60,\"quantity\":1.000}]}";
         var rejected = call(post("/internal/orders/leads/60/accept").content(body), "seller", 400);
         assertThat(json.readTree(rejected.getResponse().getContentAsString()).path("message").asText())
-                .isEqualTo("Mahsulotning minimal buyurtma miqdoriga rioya qiling");
+                .isEqualTo("Mahsulot uchun minimal buyurtma miqdori: 50. Kamida shu miqdorni kiriting.");
         assertThat(orders.count()).isZero();
         verifyNoInteractions(control);
         // Existing one-unit leads cannot be silently inflated to the minimum.

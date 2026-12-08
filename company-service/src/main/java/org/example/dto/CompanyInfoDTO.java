@@ -16,7 +16,7 @@ public class CompanyInfoDTO {
     private String slug;
     private String logoUrl;
     private Long productCount;
-    private String str;
+    private String stir;
     private VerificationStatus verificationStatus;
     private Boolean isBlocked;
     private LocalDate companyCreatedDate;

@@ -17,7 +17,8 @@ public class LeadQuantityValidator {
     public void validate(ProductInternalSummaryResponse product, BigDecimal quantity, AppLanguage language) {
         if (product.getMinimumQuantity() != null
                 && quantity.compareTo(BigDecimal.valueOf(product.getMinimumQuantity())) < 0) {
-            throw new AppBadException(messages.getMessage("lead.quantity.minimum", language));
+            throw new AppBadException(messages.getMessage("lead.quantity.minimum", language)
+                    .formatted(product.getMinimumQuantity()));
         }
     }
 }
