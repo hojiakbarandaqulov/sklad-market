@@ -2,13 +2,14 @@ package org.example.dto.map;
 
 import lombok.Getter;
 import lombok.Setter;
+import org.example.dto.CompanyProfileFields;
 import org.example.enums.VerificationStatus;
 
 import java.time.LocalDate;
 
 @Getter
 @Setter
-public class CompanySlugMapResponse {
+public class CompanySlugMapResponse extends CompanyProfileFields {
     // null means the product count is temporarily unavailable.
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)
     private Long productCount;
@@ -18,7 +19,6 @@ public class CompanySlugMapResponse {
     private String slug;
     private String stir;
     private VerificationStatus status;
-    private Long regionId;
     private Long districtId;
     private String address;
     private String phonePrimary;

@@ -10,6 +10,7 @@ import org.example.entity.base.BaseEntity;
 import org.example.enums.CompanyType;
 import org.example.enums.VerificationStatus;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -50,6 +51,20 @@ public class Company extends BaseEntity {
     private String website;
 
     private Long regionId;
+
+    @Column(precision = 25, scale = 6)
+    private BigDecimal annualCapacity;
+
+    @Column(precision = 25, scale = 6)
+    private BigDecimal actualAnnualOutput;
+
+    @Column(length = 64)
+    private String capacityUnit;
+
+    private Integer capacityDataYear;
+
+    @Column(length = 2000)
+    private String capacityNote;
 
     private String address;
 

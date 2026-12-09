@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.example.config.internal.FileClient;
 import org.example.config.internal.ProductClient;
 import org.example.dto.*;
+import org.example.dto.CompanyRequestDTO.ProductionField;
 import org.example.dto.attach.AttachDto;
 import org.example.dto.kafka.CompanyCreateEvent;
 import org.example.dto.map.CompanyLocationUpdate;
@@ -91,6 +92,7 @@ public class CompanyServiceImpl implements CompanyService {
         companyMap.setSlug(generateSlug(requestDTO.getName()));
         companyMap.setVerificationStatus(VerificationStatus.DRAFT);
         companyMap.setType(companyType);
+        applyProductionFields(companyMap, requestDTO);
 
         companyMap.setIsBlocked(false);
         Company saved = companyRepository.save(companyMap);
@@ -173,8 +175,31 @@ public class CompanyServiceImpl implements CompanyService {
         company.setWebsite(dto.getWebsite());
         company.setAddress(dto.getAddress());
         company.setRegionId(dto.getRegionId());
+        applyProductionFields(company, dto);
         Company saved = companyRepository.save(company);
         return ApiResponse.successResponse(toResponse(saved));
+    }
+
+    private void applyProductionFields(Company company, CompanyRequestDTO request) {
+        if (request.hasProductionField(ProductionField.ANNUAL_CAPACITY)) {
+            company.setAnnualCapacity(request.getAnnualCapacity());
+        }
+        if (request.hasProductionField(ProductionField.ACTUAL_ANNUAL_OUTPUT)) {
+            company.setActualAnnualOutput(request.getActualAnnualOutput());
+        }
+        if (request.hasProductionField(ProductionField.CAPACITY_UNIT)) {
+            company.setCapacityUnit(nullIfBlank(request.getCapacityUnit()));
+        }
+        if (request.hasProductionField(ProductionField.CAPACITY_DATA_YEAR)) {
+            company.setCapacityDataYear(request.getCapacityDataYear());
+        }
+        if (request.hasProductionField(ProductionField.CAPACITY_NOTE)) {
+            company.setCapacityNote(nullIfBlank(request.getCapacityNote()));
+        }
+    }
+
+    private String nullIfBlank(String value) {
+        return StringUtils.hasText(value) ? value.strip() : null;
     }
 
     @Override
@@ -406,6 +431,7 @@ public class CompanyServiceImpl implements CompanyService {
 
     private CompanySlugMapResponse toSlugMapResponse(Company company) {
         CompanySlugMapResponse response = new CompanySlugMapResponse();
+        copyProfileFields(company, response);
         response.setProductCount(productCounts.get(company.getId()));
         response.setId(company.getId());
         response.setName(company.getName());
@@ -424,6 +450,7 @@ public class CompanyServiceImpl implements CompanyService {
 
     private CompanyResponseDTO toResponse(Company company) {
         CompanyResponseDTO response = new CompanyResponseDTO();
+        copyProfileFields(company, response);
         response.setProductCount(productCounts.get(company.getId()));
         response.setId(company.getId());
         response.setName(company.getName());
@@ -473,16 +500,35 @@ public class CompanyServiceImpl implements CompanyService {
 
     private CompanyInfoDTO toInfoResponse(Company company) {
         CompanyInfoDTO response = new CompanyInfoDTO();
+        copyProfileFields(company, response);
         response.setProductCount(productCounts.get(company.getId()));
         response.setId(company.getId());
         response.setName(company.getName());
         response.setSlug(company.getSlug());
         response.setLogoUrl(company.getLogoPath());
         response.setStir(company.getStir());
+        response.setShortDescription(company.getShortDescription());
+        response.setDescription(company.getDescription());
+        response.setPhonePrimary(company.getPhonePrimary());
+        response.setPhoneSecondary(company.getPhoneSecondary());
+        response.setWebsite(company.getWebsite());
+        response.setAddress(company.getAddress());
+        response.setLat(company.getLat());
+        response.setLng(company.getLng());
         response.setVerificationStatus(company.getVerificationStatus());
         response.setIsBlocked(company.getIsBlocked());
         response.setCompanyCreatedDate(company.getCompanyCreatedDate());
         return response;
+    }
+
+    private void copyProfileFields(Company company, CompanyProfileFields response) {
+        response.setRegionId(company.getRegionId());
+        response.setCompanyType(company.getType());
+        response.setAnnualCapacity(company.getAnnualCapacity());
+        response.setActualAnnualOutput(company.getActualAnnualOutput());
+        response.setCapacityUnit(company.getCapacityUnit());
+        response.setCapacityDataYear(company.getCapacityDataYear());
+        response.setCapacityNote(company.getCapacityNote());
     }
 
     private Specification<Company> notDeleted() {

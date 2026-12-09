@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
 
 @Getter
 @Setter
-public class CompanyResponseDTO {
+public class CompanyResponseDTO extends CompanyProfileFields {
 
     private Long id;
     private String name;
