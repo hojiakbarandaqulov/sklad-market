@@ -2,6 +2,7 @@ package org.example.mapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import org.example.dto.order.*;
+import org.example.entity.Order;
 import org.example.utils.OrderRequestUtils;
 import java.math.BigDecimal;
 import java.util.List;
@@ -51,9 +52,21 @@ public final class SaleTermsMapper {
                 terms.vehicleNumber()
             );
     }
-    public static SaleRequest merge(SaleRequest request, SaleTerms saved) {
+    public static SaleRequest merge(SaleRequest request, Order order, SaleTerms saved) {
+        SaleRequest.PaymentMethod paymentMethod = request.paymentMethod();
+        if (paymentMethod == null) {
+            paymentMethod = order.getPaymentMethod();
+        }
+        Long customerId = request.customerId();
+        if (customerId == null) {
+            customerId = order.getCustomerId();
+        }
+        String buyerName = request.buyerName();
+        if (buyerName == null) {
+            buyerName = order.getBuyerName();
+        }
         if (saved == null) {
-            return request;
+            saved = new SaleTerms(null, null, null, null, null, null, null, null, null, null, null, null);
         }
         SaleRequest.DeliveryMethod method = request.deliveryMethod();
         if (method == null) {
@@ -98,9 +111,9 @@ public final class SaleTermsMapper {
         }
         return new SaleRequest(
                 request.idempotencyKey(),
-                request.paymentMethod(),
-                request.customerId(),
-                request.buyerName(),
+                paymentMethod,
+                customerId,
+                buyerName,
                 phone,
                 method,
                 address,

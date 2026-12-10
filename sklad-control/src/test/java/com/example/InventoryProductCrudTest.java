@@ -86,8 +86,14 @@ class InventoryProductCrudTest {
         return json.readTree(body).path("data").path("id").asLong();
     }
     @Test void creationPersistsFractionalStockAndOpeningLedger() throws Exception {
-        create();
-        assertThat(stocks.findAll().get(0).getOnHand()).isEqualByComparingTo("1.125");
+        Long id = create();
+        WarehouseStock stock = stocks.findAll().getFirst();
+        assertThat(stock.getOnHand()).isEqualByComparingTo("1.125");
+        stock.setReserved(new BigDecimal("0.125"));
+        stocks.saveAndFlush(stock);
+        mvc.perform(get("/api/v1/control/products/{id}", id).header("Authorization", "Bearer seller"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.availableQuantity").value(1));
         assertThat(operations.findAll().get(0).getQuantityChange()).isEqualByComparingTo("1.125");
         assertThat(products.findAll().get(0).getCreatedBy()).isEqualTo(42L);
     }

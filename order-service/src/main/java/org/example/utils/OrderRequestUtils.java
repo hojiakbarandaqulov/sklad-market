@@ -16,6 +16,10 @@ public final class OrderRequestUtils {
     private OrderRequestUtils() {
     }
 
+    public static String orderNumber(Long orderId, Long leadId) {
+        return leadId == null ? "ORD-" + orderId : "RQ-" + leadId;
+    }
+
     public static String normalizeText(String value) {
         if (value == null || value.isBlank()) {
             return null;

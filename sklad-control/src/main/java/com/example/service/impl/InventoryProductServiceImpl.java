@@ -408,7 +408,31 @@ public class InventoryProductServiceImpl implements InventoryProductService {
     }
 
     private InventoryProductDTO dto(InventoryProduct product, JsonNode card, List<WarehouseStock> balances) {
-        return InventoryProductDTO.builder().id(product.getId()).companyId(product.getCompanyId()).productId(product.getCatalogCardId()).sku(product.getSku()).status(product.getStatus()).product(card).catalogCardAvailable(card != null).stocks(balances.stream().map(s -> InventoryProductDTO.StockDTO.builder().warehouseId(s.getWarehouse().getId()).warehouseName(s.getWarehouse().getName()).onHand(s.getOnHand()).reserved(s.getReserved()).available(s.getAvailable()).minimumStock(s.getMinimumStock()).build()).toList()).build();
+        BigDecimal availableQuantity = BigDecimal.ZERO;
+        List<InventoryProductDTO.StockDTO> stockList = new ArrayList<>();
+        for (WarehouseStock stock : balances) {
+            BigDecimal available = stock.getAvailable();
+            availableQuantity = availableQuantity.add(available);
+            stockList.add(InventoryProductDTO.StockDTO.builder()
+                    .warehouseId(stock.getWarehouse().getId())
+                    .warehouseName(stock.getWarehouse().getName())
+                    .onHand(stock.getOnHand())
+                    .reserved(stock.getReserved())
+                    .available(available)
+                    .minimumStock(stock.getMinimumStock())
+                    .build());
+        }
+        return InventoryProductDTO.builder()
+                .id(product.getId())
+                .companyId(product.getCompanyId())
+                .productId(product.getCatalogCardId())
+                .sku(product.getSku())
+                .status(product.getStatus())
+                .product(card)
+                .catalogCardAvailable(card != null)
+                .availableQuantity(availableQuantity)
+                .stocks(stockList)
+                .build();
     }
 
 

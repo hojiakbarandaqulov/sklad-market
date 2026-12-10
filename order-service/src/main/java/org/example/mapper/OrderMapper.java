@@ -6,6 +6,7 @@ import org.example.dto.order.OrderResponse;
 import org.example.entity.Order;
 import org.example.enums.AppLanguage;
 import org.example.entity.OrderItem;
+import org.example.utils.OrderRequestUtils;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -25,9 +26,7 @@ public class OrderMapper {
         }
 
         // So'rovdan yaratilgan buyurtma so'rovdagi raqamni saqlaydi.
-        String orderNumber = order.getLeadId() == null
-                ? "ORD-" + order.getId()
-                : "RQ-" + order.getLeadId();
+        String orderNumber = OrderRequestUtils.orderNumber(order.getId(), order.getLeadId());
 
         return new OrderResponse(
                 order.getId(),

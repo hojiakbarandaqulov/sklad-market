@@ -18,6 +18,7 @@ public class InventoryProductDTO {
     private boolean catalogCardAvailable;
     @lombok.Setter
     private String catalogCardUnavailableReason;
+    private BigDecimal availableQuantity;
     private List<StockDTO> stocks;
 
     @Getter @Builder

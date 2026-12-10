@@ -492,10 +492,14 @@ public class ProductServiceImpl implements ProductService {
     @Override
     public void publish(Long id, AppLanguage language) {
         Product product = getOwnedProduct(id, language);
-        if (product.getModerationStatus() != ProductModerationStatus.PENDING) {
-            throw new AppBadException(messageService.getMessage("product.publish.only.pending", language));
+        if (product.getModerationStatus() == ProductModerationStatus.PENDING) {
+            return;
+        }
+        if (product.getModerationStatus() != ProductModerationStatus.REJECTED) {
+            throw new AppBadException(messageService.getMessage("product.publish.invalid.status", language));
         }
         product.setModerationStatus(ProductModerationStatus.PENDING);
+        product.setRejectReason(null);
         productRepository.save(product);
     }
 
