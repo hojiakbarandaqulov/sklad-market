@@ -1,5 +1,8 @@
 package org.example.dto.order;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import org.example.utils.OrderRequestUtils;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -67,8 +70,14 @@ public record InvoiceResponse(
         // Sotuv paytidagi rekvizitlar. Keyinchalik profil o‘zgarsa ham chek o‘zgarmaydi.
         String sellerStir,
         String buyerStir,
-        Long buyerCompanyId
+        Long buyerCompanyId,
+        String sellerLogoUrl
 ) {
+
+    @JsonProperty(value = "orderNumber", access = JsonProperty.Access.READ_ONLY)
+    public String orderNumber() {
+        return OrderRequestUtils.orderNumber(orderId, leadId);
+    }
 
     // Eski servis chaqiruvlari uchun. Oldingi cheklarga yangi summalar avtomatik hisoblab qo'yilmaydi.
     public InvoiceResponse(String number, Long orderId, Long companyId, Long buyerId, Long leadId,
@@ -81,7 +90,7 @@ public record InvoiceResponse(
         this(number, orderId, companyId, buyerId, leadId, currency, buyerName, buyerPhone,
                 deliveryMethod, deliveryAddress, longitude, latitude, paymentMethod, paymentStatus,
                 customerId, companyName, contractNumber, paymentDueDate, attachmentId, totalAmount,
-                issuedAt, items, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+                issuedAt, items, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     public record Item(

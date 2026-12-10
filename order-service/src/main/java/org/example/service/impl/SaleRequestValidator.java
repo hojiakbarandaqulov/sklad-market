@@ -10,6 +10,9 @@ import java.math.BigDecimal;
 public class SaleRequestValidator {
     private final ResourceBundleService messageService;
     public void validate(SaleRequest request, AppLanguage language) {
+        if (request.paymentMethod() == null || blank(request.buyerName())) {
+            throw new AppBadException(messageService.getMessage("sale.buyer.payment.required", language));
+        }
         if (request.deliveryMethod() == null) {
             throw new AppBadException(messageService.getMessage("sale.delivery.required", language));
         }

@@ -283,6 +283,16 @@ class OrderApiTest {
         var checkout = data(call(get(root(id) + "/checkout"), "seller", 200));
         assertThat(checkout.path("customer").path("contractNumber").asText()).isEqualTo("CT-5");
         assertThat(checkout.path("order").path("paymentMethod").asText()).isEqualTo("CREDIT");
+        when(control.complete(eq(id), any(), anyString())).thenAnswer(call -> {
+            remoteStates.put(id, "COMMITTED");
+            return reservation(id);
+        });
+        String sale = salePayload("use-saved-selection").replace("\"paymentMethod\":\"CASH\",\"buyerName\":\"Buyer\",", "");
+        var invoice = data(call(post(root(id) + "/complete-sale").content(sale), "seller", 200));
+        assertThat(invoice.path("paymentMethod").asText()).isEqualTo("CREDIT");
+        assertThat(invoice.path("buyerName").asText()).isEqualTo("Buyer Company");
+        assertThat(invoice.path("contractNumber").asText()).isEqualTo("CT-5");
+        assertThat(invoice.path("orderNumber").asText()).isEqualTo("ORD-" + id);
     }
 
     @Test void creditNeedsContractAndCustomerMustBelongToSeller() throws Exception {
@@ -664,12 +674,14 @@ class OrderApiTest {
                 .isEqualTo(accepted.path("saleTerms"));
         call(post("/internal/orders/leads/91/accept").content(accept.replace("200000", "200000.000")),"seller",200);
         call(post("/internal/orders/leads/91/accept").content(accept.replace("200000", "200001")),"seller",409);
-        when(companies.summary(1L)).thenReturn(new CompanyClient.Summary(1L,"Seller","123456789"));
+        when(companies.summary(1L)).thenReturn(new CompanyClient.Summary(1L, "Seller", "123456789", "https://media.example.com/seller.png"));
         when(control.complete(eq(id),any(),anyString())).thenAnswer(c -> {remoteStates.put(id,"COMMITTED");return reservation(id);});
         String sale = salePayload("reserved-sale").replace(",\"deliveryMethod\":\"PICKUP\"", "");
         var invoice = data(call(post(root(id)+"/complete-sale").content(sale),"seller",200));
         assertThat(invoice.path("totalAmount").decimalValue()).isEqualByComparingTo("216800");
         assertThat(invoice.path("sellerStir").asText()).isEqualTo("123456789");
+        assertThat(invoice.path("orderNumber").asText()).isEqualTo("RQ-91");
+        assertThat(invoice.path("sellerLogoUrl").asText()).isEqualTo("https://media.example.com/seller.png");
         assertThat(invoice.path("vehicleNumber").asText()).isEqualTo("01 A 123 BC");
         assertThat(invoice.path("vatMode").asText()).isEqualTo("EXCLUDED");
         assertThat(invoice.path("deliveryAmount").decimalValue()).isEqualByComparingTo("200000");

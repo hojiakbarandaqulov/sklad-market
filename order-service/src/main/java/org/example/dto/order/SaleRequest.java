@@ -14,11 +14,11 @@ public record SaleRequest(
         @NotBlank @Size(max = 128) String idempotencyKey,
 
         // To‘lov va mavjud mijoz.
-        @NotNull PaymentMethod paymentMethod,
+        PaymentMethod paymentMethod,
         @Positive Long customerId,
 
         // Xaridor bilan aloqa.
-        @NotBlank @Size(max = 120) String buyerName,
+        @Size(max = 120) String buyerName,
         @Size(max = 32) String buyerPhone,
 
         // Yetkazish usuli va manzili.

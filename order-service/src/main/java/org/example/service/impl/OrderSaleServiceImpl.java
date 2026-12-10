@@ -98,7 +98,7 @@ public class OrderSaleServiceImpl implements OrderSaleService {
     @Override
     public InvoiceResponse complete(Long id, SaleRequest request, String auth, AppLanguage language) {
         Order order = authorized(id, true, language);
-        request = SaleTermsMapper.merge(request,
+        request = SaleTermsMapper.merge(request, order,
                 SaleTermsMapper.read(order.getSaleTerms(), json));
         new SaleRequestValidator(messageService).validate(request, language);
         String requestHash = resolveRequestHash(id, request);
@@ -472,7 +472,8 @@ public class OrderSaleServiceImpl implements OrderSaleService {
                 totals.amountWithoutVat(),
                 sellerStir,
                 buyerTax.stir(),
-                buyerTax.companyId()
+                buyerTax.companyId(),
+                seller == null ? null : OrderRequestUtils.normalizeText(seller.logoPath())
             );
     }
 
