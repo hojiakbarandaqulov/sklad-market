@@ -6,12 +6,16 @@ import lombok.Setter;
 
 @Getter
 @Setter
+@com.fasterxml.jackson.annotation.JsonIgnoreProperties("customerType")
 public class CustomerCreateRequest {
     @NotNull @Positive
     private Long companyId;
 
     @NotBlank @Size(max = 255)
     private String name;
+
+    @Size(max = 32)
+    private String stir;
 
     @NotBlank @Size(max = 100)
     private String contractNumber;
@@ -20,6 +24,6 @@ public class CustomerCreateRequest {
     @Pattern(regexp = "^$|^\\+?[0-9 ()-]{7,30}$", message = "Telefon raqami noto'g'ri")
     private String phone;
 
-    @NotNull @Min(1) @Max(3650)
+    @Min(1) @Max(3650)
     private Integer paymentTermDays;
 }

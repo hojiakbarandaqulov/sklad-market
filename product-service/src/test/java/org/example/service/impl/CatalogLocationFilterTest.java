@@ -11,6 +11,7 @@ import org.example.dto.product.ProductSearchResponse;
 import org.example.repository.ProductRepository;
 import org.example.service.BannerService;
 import org.example.service.ProductSearchService;
+import org.example.service.ResourceBundleService;
 import org.junit.jupiter.api.Test;
 import org.modelmapper.ModelMapper;
 import org.springframework.data.domain.*;
@@ -27,7 +28,7 @@ class CatalogLocationFilterTest {
     final ProductServiceImpl mapper = mock(ProductServiceImpl.class);
     final ProductSearchService productSearchService = mock(ProductSearchService.class);
     final CatalogServiceImpl service = new CatalogServiceImpl(repository, mapper,
-            mock(BannerService.class), new ModelMapper(), client, productSearchService);
+            mock(BannerService.class), new ModelMapper(), mock(ResourceBundleService.class), client, productSearchService);
 
     @Test
     void suggestionsUseElasticsearchSearchAndKeepDistinctNames() {

@@ -134,4 +134,15 @@ public class CatalogController {
                 catalogService.homepageProducts(tab, saleType, fromPrice,toPrice, currency, language, page, perPage));
     }
 
+    @GetMapping("/discounts")
+    public ApiResponse<PageImpl<ProductResponse>> homepageProducts(
+            @RequestParam(required = false) CatalogSaleType saleType,
+            @RequestHeader(value = "Accept-Language", defaultValue = "UZ") AppLanguage language,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "8") int perPage) {
+        return ApiResponse.successResponse(
+                catalogService.discountsProducts(saleType, language, page, perPage));
+    }
+
+
 }

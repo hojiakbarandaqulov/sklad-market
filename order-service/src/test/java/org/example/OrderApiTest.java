@@ -265,6 +265,65 @@ class OrderApiTest {
     private long create(String key, String qty) throws Exception {
         return data(call(post("/api/v1/orders").content(payload(key, qty)), "buyer", 200)).path("id").asLong();
     }
+    @Test void orderKeepsBuyerSelectionAndCheckoutLoadsSavedContract() throws Exception {
+        when(saleCustomers.get(5L, "Bearer seller")).thenReturn(new SaleCustomerClient.Envelope(true,
+                new SaleCustomerClient.Customer(5L, 1L, "Buyer Company", "+998901234567", "CT-5", 30)));
+        var request = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(payload("saved-selection", "2"));
+        request.put("paymentMethod", "CREDIT").put("customerId", 5).put("deliveryMethod", "PICKUP");
+        var created = data(call(post("/api/v1/orders").content(json.writeValueAsString(request)), "seller", 200));
+        long id = created.path("id").asLong();
+        assertThat(created.path("paymentMethod").asText()).isEqualTo("CREDIT");
+        assertThat(created.path("customerId").asLong()).isEqualTo(5L);
+        assertThat(created.path("buyerName").asText()).isEqualTo("Buyer Company");
+        assertThat(created.path("buyerPhone").asText()).isEqualTo("+998901234567");
+        assertThat(created.path("deliveryMethod").asText()).isEqualTo("PICKUP");
+        assertThat(orders.findById(id).orElseThrow().getCustomerId()).isEqualTo(5L);
+        when(control.availability(id, 1L, "UZ")).thenReturn(List.of(
+                new ControlClient.Availability(100L, new BigDecimal("2"), new BigDecimal("5"), new BigDecimal("7"))));
+        var checkout = data(call(get(root(id) + "/checkout"), "seller", 200));
+        assertThat(checkout.path("customer").path("contractNumber").asText()).isEqualTo("CT-5");
+        assertThat(checkout.path("order").path("paymentMethod").asText()).isEqualTo("CREDIT");
+        when(control.complete(eq(id), any(), anyString())).thenAnswer(call -> {
+            remoteStates.put(id, "COMMITTED");
+            return reservation(id);
+        });
+        String sale = salePayload("use-saved-selection").replace("\"paymentMethod\":\"CASH\",\"buyerName\":\"Buyer\",", "");
+        var invoice = data(call(post(root(id) + "/complete-sale").content(sale), "seller", 200));
+        assertThat(invoice.path("paymentMethod").asText()).isEqualTo("CREDIT");
+        assertThat(invoice.path("buyerName").asText()).isEqualTo("Buyer Company");
+        assertThat(invoice.path("contractNumber").asText()).isEqualTo("CT-5");
+        assertThat(invoice.path("orderNumber").asText()).isEqualTo("ORD-" + id);
+    }
+
+    @Test void creditNeedsContractAndCustomerMustBelongToSeller() throws Exception {
+        var request = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(payload("credit-validation", "2"));
+        request.put("paymentMethod", "CREDIT");
+        call(post("/api/v1/orders").content(json.writeValueAsString(request)), "seller", 409);
+        request.put("customerId", 5);
+        when(saleCustomers.get(5L, "Bearer seller")).thenReturn(new SaleCustomerClient.Envelope(true,
+                new SaleCustomerClient.Customer(5L, 1L, "Buyer", "123", "", 30)));
+        call(post("/api/v1/orders").content(json.writeValueAsString(request)), "seller", 409);
+        when(saleCustomers.get(5L, "Bearer seller")).thenReturn(new SaleCustomerClient.Envelope(true,
+                new SaleCustomerClient.Customer(5L, 2L, "Other company", "123", "CT-5", 30)));
+        call(post("/api/v1/orders").content(json.writeValueAsString(request)), "seller", 403);
+        call(post("/api/v1/orders").content(json.writeValueAsString(request)), "buyer", 403);
+        assertThat(orders.count()).isZero();
+        verifyNoInteractions(control);
+    }
+
+    @Test void retryKeepsSelectionAndRejectsChangedPayment() throws Exception {
+        var request = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(payload("selection-retry", "2"));
+        request.put("paymentMethod", "CASH").put("buyerName", " Buyer ").put("buyerPhone", "123")
+                .put("deliveryMethod", "PICKUP");
+        var first = data(call(post("/api/v1/orders").content(json.writeValueAsString(request)), "seller", 200));
+        request.put("buyerName", "Buyer");
+        var retry = data(call(post("/api/v1/orders").content(json.writeValueAsString(request)), "seller", 200));
+        assertThat(retry.path("id").asLong()).isEqualTo(first.path("id").asLong());
+        request.put("paymentMethod", "TRANSFER");
+        call(post("/api/v1/orders").content(json.writeValueAsString(request)), "seller", 409);
+        assertThat(orders.count()).isEqualTo(1);
+    }
+
     private String payload(String key, String qty) throws Exception {
         return json.writeValueAsString(Map.of("companyId", 1, "idempotencyKey", key, "deliveryAddress", "Toshkent",
                 "longitude", new BigDecimal("69.240073"), "latitude", new BigDecimal("41.299496"),
@@ -326,11 +385,42 @@ class OrderApiTest {
         assertThat(invoice.path("companyName").asText()).isEqualTo("METAL SYSTEM");
         assertThat(invoice.path("totalAmount").decimalValue()).isEqualByComparingTo("15000");
         call(post(root(id)+"/complete-sale").content(sale),"seller",200);
+        call(post(root(id)+"/complete-sale").content(sale.replace("\"unitPrice\":15000", "\"unitPrice\":15000,\"discountPercent\":0")),"seller",200);
         verify(control,times(1)).complete(eq(id),any(), anyString());
         assertThat(data(call(get(root(id)+"/invoice"),"buyer",200))).isEqualTo(invoice);
         call(get(root(id)+"/invoice"),"stranger",403);
         call(post(root(id)+"/complete-sale").content(sale.replace("15000","16000")),"seller",409);
         assertThat(data(call(get(root(id)),"buyer",200)).path("status").asText()).isEqualTo("SHIPPED");
+    }
+
+    @Test void discountedSalePersistsFinalPriceAndRejectsChangedDiscountOnRetry() throws Exception {
+        long id = create("sale-discount", "2");
+        when(control.complete(eq(id), any(), anyString())).thenAnswer(c -> {
+            remoteStates.put(id, "COMMITTED");
+            return reservation(id);
+        });
+        var payload = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(salePayload("discount-key"));
+        var item = (com.fasterxml.jackson.databind.node.ObjectNode) payload.path("items").get(0);
+        item.put("discountPercent", 101);
+        call(post(root(id) + "/complete-sale").content(json.writeValueAsString(payload)), "seller", 400);
+        item.put("discountPercent", -1);
+        call(post(root(id) + "/complete-sale").content(json.writeValueAsString(payload)), "seller", 400);
+        item.put("discountPercent", 5);
+        String sale = json.writeValueAsString(payload);
+        var invoice = data(call(post(root(id) + "/complete-sale").content(sale), "seller", 200));
+        var line = invoice.path("items").get(0);
+        BigDecimal gross = line.path("quantity").decimalValue().multiply(line.path("unitPrice").decimalValue());
+        assertThat(line.path("discountPercent").decimalValue()).isEqualByComparingTo("5");
+        assertThat(line.path("discountAmount").decimalValue()).isEqualByComparingTo(gross.multiply(new BigDecimal("0.05")));
+        assertThat(invoice.path("totalAmount").decimalValue()).isEqualByComparingTo(gross.multiply(new BigDecimal("0.95")));
+        assertThat(data(call(get(root(id) + "/invoice"), "buyer", 200))).isEqualTo(invoice);
+        var order = data(call(get(root(id)), "buyer", 200));
+        assertThat(order.path("items").get(0).path("unitPrice").decimalValue())
+                .isEqualByComparingTo(line.path("finalUnitPrice").decimalValue());
+        call(post(root(id) + "/complete-sale").content(sale), "seller", 200);
+        item.put("discountPercent", 6);
+        call(post(root(id) + "/complete-sale").content(json.writeValueAsString(payload)), "seller", 409);
+        verify(control, times(1)).complete(eq(id), any(), anyString());
     }
 
     @Test void lostSaleResponseRetriesSavedIntentAndRejectsOrdinaryShipping() throws Exception {
@@ -419,7 +509,7 @@ class OrderApiTest {
         String body = "{\"idempotencyKey\":\"press-accept\",\"buyerAgreementConfirmed\":false,\"items\":[{\"productId\":60,\"quantity\":1.000}]}";
         var rejected = call(post("/internal/orders/leads/60/accept").content(body), "seller", 400);
         assertThat(json.readTree(rejected.getResponse().getContentAsString()).path("message").asText())
-                .isEqualTo("Mahsulotning minimal buyurtma miqdoriga rioya qiling");
+                .isEqualTo("Mahsulot uchun minimal buyurtma miqdori: 50. Kamida shu miqdorni kiriting.");
         assertThat(orders.count()).isZero();
         verifyNoInteractions(control);
         // Existing one-unit leads cannot be silently inflated to the minimum.
@@ -434,6 +524,238 @@ class OrderApiTest {
         verify(control).reserve(anyLong(), argThat(request -> request.buyerId().equals(7L)
                 && request.items().size() == 1 && request.items().getFirst().productId().equals(60L)
                 && request.items().getFirst().quantity().compareTo(new BigDecimal("50")) == 0), eq("UZ"));
+    }
+
+    @Test void vatAndDeliveryTotalsAreSavedAndRetriesKeepTheSameInvoice() throws Exception {
+        // 1400 - 20% = 1120. INCLUDED 12% ichidagi QQS = 120.
+        for (String vatMode : List.of("NONE", "INCLUDED", "EXCLUDED")) {
+            for (String shippingMode : List.of("INCLUDED", "EXCLUDED", "IN_PRICE")) {
+                String key = "vat-" + vatMode + "-" + shippingMode;
+                long id = create(key, "2");
+                when(control.complete(eq(id), any(), anyString())).thenAnswer(c -> {
+                    remoteStates.put(id, "COMMITTED");
+                    return reservation(id);
+                });
+                var payload = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(salePayload(key));
+                payload.put("deliveryMethod", "DELIVERY");
+                payload.put("buyerPhone", "+998901234567");
+                payload.put("deliveryAddress", "Toshkent");
+                payload.put("vehicleNumber", "01 A 123 BC");
+                payload.put("vatMode", vatMode);
+                payload.put("vatRate", 12);
+                if (vatMode.equals("NONE")) payload.put("vatRate", 0);
+                payload.put("deliveryPriceMode", "EXTRA");
+                payload.put("deliveryAmount", 112);
+                payload.put("deliveryVatMode", shippingMode);
+                payload.put("deliveryVatRate", 12);
+                if (shippingMode.equals("IN_PRICE")) {
+                    payload.put("deliveryPriceMode", "INCLUDED");
+                    payload.remove("deliveryVatMode");
+                    payload.remove("deliveryVatRate");
+                }
+                var item = (com.fasterxml.jackson.databind.node.ObjectNode) payload.path("items").get(0);
+                item.put("unitPrice", 1400);
+                item.put("discountPercent", 20);
+                BigDecimal expectedVat = BigDecimal.ZERO;
+                BigDecimal expectedTotal = new BigDecimal("1120");
+                if (vatMode.equals("INCLUDED")) expectedVat = new BigDecimal("120");
+                if (vatMode.equals("EXCLUDED")) {
+                    expectedVat = new BigDecimal("134.4");
+                    expectedTotal = new BigDecimal("1254.4");
+                }
+                BigDecimal shippingVat = BigDecimal.ZERO;
+                if (shippingMode.equals("INCLUDED")) {
+                    shippingVat = new BigDecimal("12");
+                    expectedTotal = expectedTotal.add(new BigDecimal("112"));
+                }
+                if (shippingMode.equals("EXCLUDED")) {
+                    shippingVat = new BigDecimal("13.44");
+                    expectedTotal = expectedTotal.add(new BigDecimal("125.44"));
+                }
+                expectedVat = expectedVat.add(shippingVat);
+                String body = json.writeValueAsString(payload);
+                var invoice = data(call(post(root(id) + "/complete-sale").content(body), "seller", 200));
+                assertThat(invoice.path("subtotalAmount").decimalValue()).isEqualByComparingTo("1400");
+                assertThat(invoice.path("discountTotalAmount").decimalValue()).isEqualByComparingTo("280");
+                assertThat(invoice.path("totalAmount").decimalValue()).isEqualByComparingTo(expectedTotal);
+                assertThat(invoice.path("vatAmount").decimalValue()).isEqualByComparingTo(expectedVat);
+                assertThat(invoice.path("deliveryVatAmount").decimalValue()).isEqualByComparingTo(shippingVat);
+                assertThat(invoice.path("amountWithoutVat").decimalValue())
+                        .isEqualByComparingTo(expectedTotal.subtract(expectedVat));
+                assertThat(invoice.path("vehicleNumber").asText()).isEqualTo("01 A 123 BC");
+                assertThat(data(call(get(root(id) + "/invoice"), "buyer", 200))).isEqualTo(invoice);
+                assertThat(data(call(get(root(id)), "buyer", 200)).path("totalAmount").decimalValue())
+                        .isEqualByComparingTo(expectedTotal);
+                payload.put("deliveryAmount", new BigDecimal("112.000"));
+                call(post(root(id) + "/complete-sale").content(json.writeValueAsString(payload)), "seller", 200);
+                // Bir xil key bilan summa, stavka yoki mashina raqamini o'zgartirib bo'lmaydi.
+                for (String field : List.of("deliveryAmount", "vatRate", "deliveryVatRate", "vehicleNumber")) {
+                    var changed = payload.deepCopy();
+                    if (field.equals("vehicleNumber")) changed.put(field, "01 B 456 CD");
+                    else if (field.equals("deliveryAmount")) changed.put(field, 113);
+                    else changed.put(field, 0);
+                    if (field.equals("vatRate") && vatMode.equals("NONE")) continue;
+                    if (field.equals("deliveryVatRate") && shippingMode.equals("IN_PRICE")) continue;
+                    call(post(root(id) + "/complete-sale").content(json.writeValueAsString(changed)), "seller", 409);
+                }
+                verify(control, times(1)).complete(eq(id), any(), anyString());
+            }
+        }
+    }
+
+    @Test void oldInvoiceWithoutVatAndDeliveryFieldsStillOpensWithoutRecalculation() throws Exception {
+        long id = create("legacy-invoice", "2");
+        when(control.complete(eq(id), any(), anyString())).thenAnswer(c -> {
+            remoteStates.put(id, "COMMITTED");
+            return reservation(id);
+        });
+        call(post(root(id) + "/complete-sale").content(salePayload("legacy-key")), "seller", 200);
+        String saved = jdbc.queryForObject("SELECT payload FROM order_invoices WHERE order_id = ?", String.class, id);
+        var legacy = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(saved);
+        legacy.remove(List.of("vatMode", "vatRate", "deliveryPriceMode", "deliveryAmount",
+                "deliveryVatMode", "deliveryVatRate", "vehicleNumber", "subtotalAmount",
+                "discountTotalAmount", "vatAmount", "deliveryVatAmount", "amountWithoutVat"));
+        jdbc.update("UPDATE order_invoices SET payload = ? WHERE order_id = ?", json.writeValueAsString(legacy), id);
+        var invoice = data(call(get(root(id) + "/invoice"), "buyer", 200));
+        assertThat(invoice.path("totalAmount").decimalValue()).isEqualByComparingTo("15000");
+        assertThat(invoice.path("vatAmount").isNull()).isTrue();
+        assertThat(data(call(post(root(id) + "/complete-sale").content(salePayload("legacy-key")), "seller", 200)))
+                .isEqualTo(invoice);
+        verify(control, times(1)).complete(eq(id), any(), anyString());
+    }
+
+    @Test void invalidVatAndDeliverySettingsAreRejectedBeforeStockIsCommitted() throws Exception {
+        long id = create("invalid-vat", "2");
+        var payload = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(salePayload("invalid-vat"));
+        for (String settings : List.of(
+                "{\"vatMode\":\"EXCLUDED\"}",
+                "{\"vatMode\":\"NONE\",\"vatRate\":12}",
+                "{\"vatRate\":12}",
+                "{\"vatMode\":\"INCLUDED\",\"vatRate\":101}",
+                "{\"deliveryAmount\":100}")) {
+            var invalid = payload.deepCopy();
+            invalid.setAll((com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(settings));
+            call(post(root(id) + "/complete-sale").content(json.writeValueAsString(invalid)), "seller", 400);
+        }
+        payload.put("deliveryMethod", "DELIVERY");
+        payload.put("buyerPhone", "123");
+        payload.put("deliveryAddress", "Toshkent");
+        for (String settings : List.of(
+                "{\"deliveryPriceMode\":\"EXTRA\"}",
+                "{\"deliveryAmount\":100}",
+                "{\"deliveryPriceMode\":\"EXTRA\",\"deliveryAmount\":-1}",
+                "{\"deliveryPriceMode\":\"INCLUDED\",\"deliveryVatMode\":\"EXCLUDED\",\"deliveryVatRate\":12}")) {
+            var invalid = payload.deepCopy();
+            invalid.setAll((com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(settings));
+            call(post(root(id) + "/complete-sale").content(json.writeValueAsString(invalid)), "seller", 400);
+        }
+        verify(control, never()).complete(eq(id), any(), anyString());
+    }
+
+    @Test void reservedTermsSurviveReloadAndAreUsedBySaleAndInvoice() throws Exception {
+        when(leadWorkflow.lead(91L,"Bearer seller")).thenReturn(new SellerWorkflowClient.LeadEnvelope(true,
+                new SellerWorkflowClient.Lead(91L,7L,42L,1L,"NEW","Buyer","123",null,"Note",
+                        List.of(new SellerWorkflowClient.Item(100L,BigDecimal.TEN,"Steel",BigDecimal.TEN)))));
+        String accept = """
+                {"idempotencyKey":"accept-91","buyerAgreementConfirmed":true,
+                 "items":[{"productId":100,"quantity":2}],
+                 "saleTerms":{"deliveryMethod":"DELIVERY","buyerPhone":"+998901234567",
+                   "deliveryAddress":"Toshkent","vehicleNumber":"01 A 123 BC",
+                   "vatMode":"EXCLUDED","vatRate":12,"deliveryPriceMode":"EXTRA",
+                   "deliveryAmount":200000,"deliveryVatMode":"INCLUDED","deliveryVatRate":12}}
+                """;
+        var accepted = data(call(post("/internal/orders/leads/91/accept").content(accept),"seller",200));
+        long id = accepted.path("id").asLong();
+        when(control.availability(id,1L,"UZ")).thenReturn(List.of(
+                new ControlClient.Availability(100L,new BigDecimal("2"),new BigDecimal("5"),new BigDecimal("7"))));
+        assertThat(accepted.path("totalAmount").decimalValue()).isEqualByComparingTo("228000.280");
+        assertThat(data(call(get(root(id)),"seller",200)).path("saleTerms")).isEqualTo(accepted.path("saleTerms"));
+        assertThat(data(call(get(root(id)+"/checkout"),"seller",200)).path("order").path("saleTerms"))
+                .isEqualTo(accepted.path("saleTerms"));
+        call(post("/internal/orders/leads/91/accept").content(accept.replace("200000", "200000.000")),"seller",200);
+        call(post("/internal/orders/leads/91/accept").content(accept.replace("200000", "200001")),"seller",409);
+        when(companies.summary(1L)).thenReturn(new CompanyClient.Summary(1L, "Seller", "123456789", "https://media.example.com/seller.png"));
+        when(control.complete(eq(id),any(),anyString())).thenAnswer(c -> {remoteStates.put(id,"COMMITTED");return reservation(id);});
+        String sale = salePayload("reserved-sale").replace(",\"deliveryMethod\":\"PICKUP\"", "");
+        var invoice = data(call(post(root(id)+"/complete-sale").content(sale),"seller",200));
+        assertThat(invoice.path("totalAmount").decimalValue()).isEqualByComparingTo("216800");
+        assertThat(invoice.path("sellerStir").asText()).isEqualTo("123456789");
+        assertThat(invoice.path("orderNumber").asText()).isEqualTo("RQ-91");
+        assertThat(invoice.path("sellerLogoUrl").asText()).isEqualTo("https://media.example.com/seller.png");
+        assertThat(invoice.path("vehicleNumber").asText()).isEqualTo("01 A 123 BC");
+        assertThat(invoice.path("vatMode").asText()).isEqualTo("EXCLUDED");
+        assertThat(invoice.path("deliveryAmount").decimalValue()).isEqualByComparingTo("200000");
+        call(post(root(id)+"/complete-sale").content(sale),"seller",200);
+        when(companies.summary(1L)).thenReturn(new CompanyClient.Summary(1L,"Changed","999999999"));
+        assertThat(data(call(get(root(id)+"/invoice"),"buyer",200))).isEqualTo(invoice);
+        call(post("/internal/orders/leads/91/accept").content(accept),"seller",200);
+        verify(control,times(1)).complete(eq(id),any(),anyString());
+    }
+
+    @Test void companyBuyerTaxIdentityIsCheckedWithoutBuyerTypeAndFrozen() throws Exception {
+        long id = create("buyer-tax", "2");
+        when(companies.summary(1L)).thenReturn(new CompanyClient.Summary(1L,"Seller","123456789"));
+        var payload = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(salePayload("tax-sale"));
+        var identity = payload.putObject("buyerIdentity");
+        identity.put("companyId",2);
+        when(companies.ownership(2L,7L)).thenReturn(new CompanyClient.Ownership(2L,true,false,true));
+        when(companies.summary(2L)).thenReturn(new CompanyClient.Summary(2L,"Buyer company","987654321"));
+        call(post(root(id)+"/complete-sale").content(json.writeValueAsString(payload)),"seller",400);
+        when(companies.ownership(2L,7L)).thenReturn(new CompanyClient.Ownership(2L,true,true,true));
+        when(control.complete(eq(id),any(),anyString())).thenAnswer(c -> {remoteStates.put(id,"COMMITTED");return reservation(id);});
+        var invoice = data(call(post(root(id)+"/complete-sale").content(json.writeValueAsString(payload)),"seller",200));
+        assertThat(invoice.has("buyerType")).isFalse();
+        assertThat(invoice.path("buyerStir").asText()).isEqualTo("987654321");
+        assertThat(invoice.path("buyerCompanyId").asLong()).isEqualTo(2);
+        identity.put("stir", "111111111");
+        call(post(root(id)+"/complete-sale").content(json.writeValueAsString(payload)),"seller",409);
+        when(companies.summary(2L)).thenReturn(new CompanyClient.Summary(2L,"Changed","000000000"));
+        assertThat(data(call(get(root(id)+"/invoice"),"buyer",200))).isEqualTo(invoice);
+    }
+
+    @Test void invalidReservedTermsDoNotCreateOrderOrReserveStock() throws Exception {
+        when(leadWorkflow.lead(92L,"Bearer seller")).thenReturn(new SellerWorkflowClient.LeadEnvelope(true,
+                new SellerWorkflowClient.Lead(92L,7L,42L,1L,"NEW","Buyer","123",null,null,
+                        List.of(new SellerWorkflowClient.Item(100L,BigDecimal.TEN,"Steel",BigDecimal.TEN)))));
+        String request = """
+                {"idempotencyKey":"invalid-terms","items":[{"productId":100,"quantity":2}],
+                 "buyerAgreementConfirmed":true,"saleTerms":{"deliveryMethod":"PICKUP","vatMode":"EXCLUDED"}}
+                """;
+        call(post("/internal/orders/leads/92/accept").content(request),"seller",400);
+        assertThat(orders.count()).isZero();
+        verifyNoInteractions(control);
+    }
+
+    @Test void legacyBuyerTypeIsIgnoredAndOldInvoiceCanBeRetriedWithoutSelectingType() throws Exception {
+        long id = create("legacy-buyer-type", "2");
+        when(companies.summary(1L)).thenReturn(new CompanyClient.Summary(1L,"Seller","987654321"));
+        when(control.complete(eq(id),any(),anyString())).thenAnswer(c -> {
+            remoteStates.put(id,"COMMITTED");
+            return reservation(id);
+        });
+        var request = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(salePayload("legacy-type-key"));
+        var identity = request.putObject("buyerIdentity");
+        identity.put("type", "COMPANY");
+        identity.put("stir", "123456789");
+        var invoice = data(call(post(root(id)+"/complete-sale").content(json.writeValueAsString(request)),"seller",200));
+        assertThat(invoice.has("buyerType")).isFalse();
+        assertThat(invoice.path("buyerStir").asText()).isEqualTo("123456789");
+
+        // Avvalgi versiyadagi canonical JSON. U eski baza hash'ining formatini qayd qiladi.
+        String oldRequest = "{\"idempotencyKey\":\"\",\"paymentMethod\":\"CASH\",\"customerId\":null,\"buyerName\":\"Buyer\",\"buyerPhone\":null,\"deliveryMethod\":\"PICKUP\",\"deliveryAddress\":null,\"attachmentId\":null,\"items\":[{\"productId\":100,\"quantity\":1,\"unitPrice\":1.5E+4}],\"buyerIdentity\":{\"type\":\"COMPANY\",\"stir\":\"123456789\",\"companyId\":null}}";
+        String oldHash = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                .digest(oldRequest.getBytes(StandardCharsets.UTF_8)));
+        var oldInvoice = ((com.fasterxml.jackson.databind.node.ObjectNode) invoice).deepCopy();
+        oldInvoice.put("buyerType", "COMPANY");
+        jdbc.update("UPDATE order_invoices SET request_hash = ?, payload = ? WHERE order_id = ?",
+                oldHash, json.writeValueAsString(oldInvoice), id);
+        identity.remove("type");
+        assertThat(data(call(get(root(id)+"/invoice"),"buyer",200))).isEqualTo(invoice);
+        assertThat(data(call(post(root(id)+"/complete-sale").content(json.writeValueAsString(request)),"seller",200)))
+                .isEqualTo(invoice);
+        identity.put("stir", "111111111");
+        call(post(root(id)+"/complete-sale").content(json.writeValueAsString(request)),"seller",409);
+        verify(control,times(1)).complete(eq(id),any(),anyString());
     }
 
     private String salePayload(String key) {

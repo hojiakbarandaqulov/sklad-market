@@ -23,7 +23,10 @@ public class Customer extends BaseEntity {
     @Column(length = 30)
     private String phone;
 
-    @Column(nullable = false)
+    // Xaridorning STIR rekviziti. Xaridor turi tanlanmaydi.
+    @Column(length = 32)
+    private String stir;
+
     private Integer paymentTermDays;
 
     private String contractAttachId;

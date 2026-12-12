@@ -42,4 +42,6 @@
     </changeSet>
     <include file="002-sale-workflow.xml" relativeToChangelogFile="true"/>
     <include file="003-order-coordinates.xml" relativeToChangelogFile="true"/>
+    <include file="004-reserved-sale-terms.xml" relativeToChangelogFile="true"/>
+    <include file="005-order-buyer-selection.xml" relativeToChangelogFile="true"/>
 </databaseChangeLog>

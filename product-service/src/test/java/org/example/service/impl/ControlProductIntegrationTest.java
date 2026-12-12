@@ -52,6 +52,20 @@ class ControlProductIntegrationTest {
     }
     @AfterEach void cleanup() { SecurityContextHolder.clearContext(); }
 
+    @Test
+    void rejectedProductCanBeSubmittedForModerationThroughPublish() {
+        product.setModerationStatus(ProductModerationStatus.REJECTED);
+        product.setRejectReason("Tavsifni to‘ldiring");
+        when(repository.findByIdAndDeletedAtIsNull(100L)).thenReturn(Optional.of(product));
+
+        service.publish(100L, AppLanguage.UZ);
+        service.publish(100L, AppLanguage.UZ);
+
+        assertThat(product.getModerationStatus()).isEqualTo(ProductModerationStatus.PENDING);
+        assertThat(product.getRejectReason()).isNull();
+        verify(repository).save(product);
+    }
+
     @Test void discountOnlyPatchPreservesApprovedListingAndIndexesAfterCommit() {
         product.setPrice(new BigDecimal("50000"));
         product.setRetail(true);

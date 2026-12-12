@@ -60,6 +60,8 @@ public final class ToolAuditSanitizer {
                     "readOnly", true, "url", "stock_operations".equals(resultSet.get("kind")) ? "/history" : "/warehouse",
                     "presentation", "PLAIN_TEXT".equals(resultSet.get("presentation")) ? "PLAIN_TEXT" : "CARDS");
         }
+        if ("candidate_search".equals(resultSet.get("kind")))
+            return org.example.ai.jobs.CandidateResultPrivacy.references(resultSet);
         Map<String, Object> jsonShape = objectMapper.convertValue(
                 resultSet, new TypeReference<Map<String, Object>>() {});
         return stripPublicContacts(jsonShape);

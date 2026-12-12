@@ -19,8 +19,20 @@ public record CustomerResponse(
         LocalDateTime updatedAt,
         Map<Currency, BigDecimal> amountByCurrency,
         LocalDate nearestDueDate,
-        Long unpaidInvoiceCount
+        Long unpaidInvoiceCount,
+        String stir
 ) {
-    public record ContractFile(String fileName, String contentType, Long sizeBytes, String downloadUrl) {
+    public CustomerResponse(Long id, Long companyId, String name, String contractNumber, String phone,
+            Integer paymentTermDays, ContractFile contractFile, LocalDateTime createdAt, LocalDateTime updatedAt,
+            Map<Currency, BigDecimal> amountByCurrency, LocalDate nearestDueDate, Long unpaidInvoiceCount) {
+        this(id, companyId, name, contractNumber, phone, paymentTermDays, contractFile, createdAt, updatedAt,
+                amountByCurrency, nearestDueDate, unpaidInvoiceCount, null);
+    }
+    public record ContractFile(
+            String fileName,
+            String contentType,
+            Long sizeBytes,
+            String downloadUrl
+    ) {
     }
 }

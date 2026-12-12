@@ -71,6 +71,7 @@ public class CustomerServiceImpl implements CustomerService {
         customer.setContractNumber(request.getContractNumber().strip());
         customer.setPhone(normalizePhone(request.getPhone()));
         customer.setPaymentTermDays(request.getPaymentTermDays());
+        applyStir(customer, request.getStir());
         if (file != null) {
             attach(customer, file, language);
         }
@@ -157,10 +158,19 @@ public class CustomerServiceImpl implements CustomerService {
     @Transactional
     public CustomerResponse update(Long id, CustomerUpdateRequest request, AppLanguage language) {
         Customer customer = ownedCustomer(id, language);
-        if (request.name() != null) customer.setName(request.name().strip());
-        if (request.contractNumber() != null) customer.setContractNumber(request.contractNumber().strip());
-        if (request.phone() != null) customer.setPhone(normalizePhone(request.phone()));
-        if (request.paymentTermDays() != null) customer.setPaymentTermDays(request.paymentTermDays());
+        if (request.name() != null) {
+            customer.setName(request.name().strip());
+        }
+        if (request.contractNumber() != null) {
+            customer.setContractNumber(request.contractNumber().strip());
+        }
+        if (request.phone() != null) {
+            customer.setPhone(normalizePhone(request.phone()));
+        }
+        if (request.paymentTermDays() != null) {
+            customer.setPaymentTermDays(request.paymentTermDays());
+        }
+        applyStir(customer, request.stir());
         return response(customers.saveAndFlush(customer));
     }
 
@@ -272,6 +282,18 @@ public class CustomerServiceImpl implements CustomerService {
         }
     }
 
+    // PATCHda yuborilmagan STIR saqlanadi. Bo'sh satr rekvizitni tozalaydi.
+    private void applyStir(Customer customer, String stir) {
+        if (stir == null) {
+            return;
+        }
+        if (stir.isBlank()) {
+            customer.setStir(null);
+            return;
+        }
+        customer.setStir(stir.strip());
+    }
+
     private String normalizePhone(String phone) {
         return phone == null || phone.isBlank() ? null : phone.strip();
     }
@@ -290,9 +312,20 @@ public class CustomerServiceImpl implements CustomerService {
             amountByCurrency = debt == null ? Map.of() : debt.getAmountByCurrency();
             unpaidInvoiceCount = debt == null ? 0L : debt.getUnpaidInvoiceCount();
         }
-        return new CustomerResponse(customer.getId(), customer.getCompany().getId(), customer.getName(),
-                customer.getContractNumber(), customer.getPhone(), customer.getPaymentTermDays(), contract,
-                customer.getCreatedDate(), customer.getModifiedDate(), amountByCurrency,
-                debt == null ? null : debt.getNearestDueDate(), unpaidInvoiceCount);
+        return new CustomerResponse(
+                customer.getId(),
+                customer.getCompany().getId(),
+                customer.getName(),
+                customer.getContractNumber(),
+                customer.getPhone(),
+                customer.getPaymentTermDays(),
+                contract,
+                customer.getCreatedDate(),
+                customer.getModifiedDate(),
+                amountByCurrency,
+                debt == null ? null : debt.getNearestDueDate(),
+                unpaidInvoiceCount,
+                customer.getStir()
+            );
     }
 }

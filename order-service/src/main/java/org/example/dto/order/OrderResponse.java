@@ -27,7 +27,13 @@ public record OrderResponse(
         Instant shippedAt,
         Instant cancelledAt,
         String failureReason,
-        List<Item> items
+        List<Item> items,
+        SaleTerms saleTerms,
+        SaleRequest.PaymentMethod paymentMethod,
+        Long customerId,
+        String buyerName,
+        String buyerPhone,
+        SaleRequest.DeliveryMethod deliveryMethod
 ) {
 
     @Schema(name = "OrderResponseItem")

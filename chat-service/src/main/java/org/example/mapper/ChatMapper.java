@@ -4,6 +4,7 @@ import org.example.client.dto.CompanySummaryResponse;
 import org.example.client.dto.ProductSummaryResponse;
 import org.example.client.dto.UserSummaryResponse;
 import org.example.dto.chat.ChatCreateResponse;
+import org.example.dto.chat.ChatCompanyResponse;
 import org.example.dto.chat.ChatLastMessageResponse;
 import org.example.dto.chat.ChatMessageResponse;
 import org.example.dto.chat.ChatParticipantResponse;
@@ -53,12 +54,21 @@ public class ChatMapper {
         return response;
     }
 
-    /** Buyer ko'radigan seller kompaniyasi ma'lumotlarini chat qatnashuvchisiga o'giradi. */
-    public ChatParticipantResponse toCompanyParticipant(CompanySummaryResponse company) {
+    /** Internal API'dan olingan kompaniyaning faqat ochiq ma'lumotlarini qaytaradi. */
+    public ChatCompanyResponse toCompanyResponse(CompanySummaryResponse company) {
+        if (company == null) {
+            return null;
+        }
+        return new ChatCompanyResponse(company.getId(), company.getName(), company.getSlug());
+    }
+
+    /** Buyer uchun sotuvchi akkauntining ismi va loginini kompaniya qatnashuvchisiga joylaydi. */
+    public ChatParticipantResponse toCompanyParticipant(CompanySummaryResponse company, UserSummaryResponse owner) {
         ChatParticipantResponse response = new ChatParticipantResponse();
         response.setId(company.getId());
         response.setType("company");
-        response.setDisplayName(company.getName());
+        response.setDisplayName(resolveUserDisplayName(owner));
+        response.setUsername(owner.getUsername());
         response.setSlug(company.getSlug());
         response.setAvatarUrl(company.getLogoPath());
         return response;

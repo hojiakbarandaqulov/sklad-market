@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.example.config.internal.FileClient;
 import org.example.config.internal.ProductClient;
 import org.example.dto.*;
+import org.example.dto.CompanyRequestDTO.ProductionField;
 import org.example.dto.attach.AttachDto;
 import org.example.dto.kafka.CompanyCreateEvent;
 import org.example.dto.map.CompanyLocationUpdate;
@@ -12,10 +13,13 @@ import org.example.dto.map.CompanySlugMapResponse;
 import org.example.entity.Company;
 import org.example.entity.CompanyDocument;
 import org.example.enums.AppLanguage;
+import org.example.enums.CompanyMemberRole;
 import org.example.enums.CompanyType;
 import org.example.enums.VerificationStatus;
 import org.example.exp.AppBadException;
+import org.example.mapper.CompanyMemberMapper;
 import org.example.repository.CompanyDocumentRepository;
+import org.example.repository.CompanyMemberRepository;
 import org.example.repository.CompanyRepository;
 import org.example.service.CompanyService;
 import org.example.service.KafkaProducerService;
@@ -29,6 +33,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -48,6 +54,8 @@ public class CompanyServiceImpl implements CompanyService {
     private final ProductClient productClient;
     private final org.example.service.CompanyProductCountService productCounts;
     private final ResourceBundleService messageService;
+    private final CompanyMemberRepository companyMemberRepository;
+    private final CompanyMemberMapper companyMemberMapper;
 
     private static final int MAX_COMPANIES_PER_SELLER = 1;
 
@@ -62,6 +70,7 @@ public class CompanyServiceImpl implements CompanyService {
 
 
     @Override
+    @Transactional
     public ApiResponse<CompanyResponseDTO> create(CompanyRequestDTO requestDTO, CompanyType companyType, AppLanguage language) {
         Long userId = SpringSecurityUtil.getProfileId();
         long count = companyRepository.countByOwnerUserIdAndDeletedAtIsNull(userId);
@@ -83,9 +92,12 @@ public class CompanyServiceImpl implements CompanyService {
         companyMap.setSlug(generateSlug(requestDTO.getName()));
         companyMap.setVerificationStatus(VerificationStatus.DRAFT);
         companyMap.setType(companyType);
+        applyProductionFields(companyMap, requestDTO);
 
         companyMap.setIsBlocked(false);
         Company saved = companyRepository.save(companyMap);
+        // Kompaniya va uni yaratgan administrator bitta tranzaksiyada saqlanadi.
+        companyMemberRepository.save(companyMemberMapper.toEntity(saved.getId(), userId, CompanyMemberRole.ADMIN, userId));
         CompanyCreateEvent companyCreateEvent = new CompanyCreateEvent();
         companyCreateEvent.setCompanyId(companyMap.getId());
         companyCreateEvent.setCompanyName(companyMap.getName());
@@ -93,7 +105,12 @@ public class CompanyServiceImpl implements CompanyService {
         companyCreateEvent.setOwnerUserId(companyMap.getOwnerUserId());
         companyCreateEvent.setVerificationStatus(companyMap.getVerificationStatus());
         companyCreateEvent.setCreatedDate(companyMap.getCreatedDate());
-        kafkaProducerService.onCompanyCreated(companyCreateEvent);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                kafkaProducerService.onCompanyCreated(companyCreateEvent);
+            }
+        });
         return ApiResponse.successResponse(toResponse(saved));
     }
 
@@ -158,8 +175,31 @@ public class CompanyServiceImpl implements CompanyService {
         company.setWebsite(dto.getWebsite());
         company.setAddress(dto.getAddress());
         company.setRegionId(dto.getRegionId());
+        applyProductionFields(company, dto);
         Company saved = companyRepository.save(company);
         return ApiResponse.successResponse(toResponse(saved));
+    }
+
+    private void applyProductionFields(Company company, CompanyRequestDTO request) {
+        if (request.hasProductionField(ProductionField.ANNUAL_CAPACITY)) {
+            company.setAnnualCapacity(request.getAnnualCapacity());
+        }
+        if (request.hasProductionField(ProductionField.ACTUAL_ANNUAL_OUTPUT)) {
+            company.setActualAnnualOutput(request.getActualAnnualOutput());
+        }
+        if (request.hasProductionField(ProductionField.CAPACITY_UNIT)) {
+            company.setCapacityUnit(nullIfBlank(request.getCapacityUnit()));
+        }
+        if (request.hasProductionField(ProductionField.CAPACITY_DATA_YEAR)) {
+            company.setCapacityDataYear(request.getCapacityDataYear());
+        }
+        if (request.hasProductionField(ProductionField.CAPACITY_NOTE)) {
+            company.setCapacityNote(nullIfBlank(request.getCapacityNote()));
+        }
+    }
+
+    private String nullIfBlank(String value) {
+        return StringUtils.hasText(value) ? value.strip() : null;
     }
 
     @Override
@@ -391,10 +431,12 @@ public class CompanyServiceImpl implements CompanyService {
 
     private CompanySlugMapResponse toSlugMapResponse(Company company) {
         CompanySlugMapResponse response = new CompanySlugMapResponse();
+        copyProfileFields(company, response);
         response.setProductCount(productCounts.get(company.getId()));
         response.setId(company.getId());
         response.setName(company.getName());
         response.setSlug(company.getSlug());
+        response.setStir(company.getStir());
         response.setStatus(company.getVerificationStatus());
         response.setAddress(company.getAddress());
         response.setPhonePrimary(company.getPhonePrimary());
@@ -408,6 +450,7 @@ public class CompanyServiceImpl implements CompanyService {
 
     private CompanyResponseDTO toResponse(Company company) {
         CompanyResponseDTO response = new CompanyResponseDTO();
+        copyProfileFields(company, response);
         response.setProductCount(productCounts.get(company.getId()));
         response.setId(company.getId());
         response.setName(company.getName());
@@ -457,16 +500,35 @@ public class CompanyServiceImpl implements CompanyService {
 
     private CompanyInfoDTO toInfoResponse(Company company) {
         CompanyInfoDTO response = new CompanyInfoDTO();
+        copyProfileFields(company, response);
         response.setProductCount(productCounts.get(company.getId()));
         response.setId(company.getId());
         response.setName(company.getName());
         response.setSlug(company.getSlug());
         response.setLogoUrl(company.getLogoPath());
-        response.setStr(company.getStir());
+        response.setStir(company.getStir());
+        response.setShortDescription(company.getShortDescription());
+        response.setDescription(company.getDescription());
+        response.setPhonePrimary(company.getPhonePrimary());
+        response.setPhoneSecondary(company.getPhoneSecondary());
+        response.setWebsite(company.getWebsite());
+        response.setAddress(company.getAddress());
+        response.setLat(company.getLat());
+        response.setLng(company.getLng());
         response.setVerificationStatus(company.getVerificationStatus());
         response.setIsBlocked(company.getIsBlocked());
         response.setCompanyCreatedDate(company.getCompanyCreatedDate());
         return response;
+    }
+
+    private void copyProfileFields(Company company, CompanyProfileFields response) {
+        response.setRegionId(company.getRegionId());
+        response.setCompanyType(company.getType());
+        response.setAnnualCapacity(company.getAnnualCapacity());
+        response.setActualAnnualOutput(company.getActualAnnualOutput());
+        response.setCapacityUnit(company.getCapacityUnit());
+        response.setCapacityDataYear(company.getCapacityDataYear());
+        response.setCapacityNote(company.getCapacityNote());
     }
 
     private Specification<Company> notDeleted() {

@@ -31,6 +31,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -89,19 +90,24 @@ public class ChatServiceImpl implements ChatService {
                 .thenComparing(ChatThread::getModifiedDate, Comparator.nullsLast(Comparator.reverseOrder()))
                 .thenComparing(ChatThread::getId, Comparator.reverseOrder()));
 
-        List<ChatThreadResponse> responses = uniqueThreads.stream()
-                .map(thread -> toThreadResponse(thread, resolveParticipantType(currentUserId, thread)))
+        // Faqat so'ralgan sahifani boyitamiz. Bir kompaniya uchun internal API bir marta chaqiriladi.
+        PagedResponse<ChatThread> paged = ServiceHelper.toPagedResponse(uniqueThreads, page, perPage);
+        Map<Long, CompanySummaryResponse> companySummaries = new HashMap<>();
+        Map<Long, UserSummaryResponse> userSummaries = new HashMap<>();
+        List<ChatThreadResponse> responses = paged.getItems().stream()
+                .map(thread -> toThreadResponse(thread, resolveParticipantType(currentUserId, thread),
+                        companySummaries.computeIfAbsent(thread.getSellerCompanyId(), companyClient::getSummary), userSummaries))
                 .toList();
 
-        return ServiceHelper.toPagedResponse(responses, page, perPage);
+        return new PagedResponse<>(responses, paged.getMeta());
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ChatCreateResponse createThread(CreateChatRequest request, AppLanguage language) {
         Long buyerId = requireCurrentUserId();
 
-        // Company-service orqali kompaniya mavjudligi va buyer uning egasi emasligini tekshiramiz.
+        // Xaridor o'z kompaniyasiga savdo chati ocha olmaydi.
         CompanyOwnershipResponse company = companyClient.checkOwnership(request.getSellerCompanyId(), buyerId);
 
         if (!company.isExists() || !company.isActive()) {
@@ -119,34 +125,11 @@ public class ChatServiceImpl implements ChatService {
                 throw new AppBadException(messageService.getMessage("chat.product.company.mismatch", language));
             }
         }
-        Optional<ChatThread> existingThreadOptional = chatThreadRepository.findUnique(
-                buyerId,
-                request.getSellerCompanyId(),
-                request.getProductId()
-        );
-
-// Avval yaratilgan chat mavjud bo‘lsa, uni qayta ochamiz.
-        if (existingThreadOptional.isPresent()) {
-            ChatThread existingThread = existingThreadOptional.get();
-
-            existingThread.setBuyerHidden(Boolean.FALSE);
-            ChatThread reopenedThread = chatThreadRepository.save(existingThread);
-
-            return chatMapper.toCreateResponse(reopenedThread, false);
-        }
-
-// Chat mavjud bo‘lmasa, yangi chat yaratamiz.
-        ChatThread newThread = new ChatThread();
-        newThread.setBuyerId(buyerId);
-        newThread.setSellerCompanyId(request.getSellerCompanyId());
-        newThread.setProductId(request.getProductId());
-
-        ChatThread savedThread = chatThreadRepository.save(newThread);
-
-        return chatMapper.toCreateResponse(savedThread, true);
+        return openMarketThread(buyerId, request.getSellerCompanyId(), request.getProductId(), false, language);
     }
 
     @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ChatCreateResponse createThreadSeller(CreateChatSeller request, AppLanguage language) {
         Long sellerId = requireCurrentUserId();
         Long buyerId = request.getBuyerId();
@@ -168,33 +151,28 @@ public class ChatServiceImpl implements ChatService {
                 throw new AppBadException(messageService.getMessage("chat.product.company.mismatch", language));
             }
         }
-        Optional<ChatThread> existingThreadOptional = chatThreadRepository.findUnique(
-                buyerId,
-                request.getSellerCompanyId(),
-                request.getProductId()
-        );
+        return openMarketThread(buyerId, request.getSellerCompanyId(), request.getProductId(), true, language);
+    }
 
-        if (existingThreadOptional.isPresent()) {
-            ChatThread existingThread = existingThreadOptional.get();
-
-            existingThread.setBuyerHidden(Boolean.FALSE);
-            existingThread.setSellerHidden(Boolean.FALSE);
-            ChatThread reopenedThread = chatThreadRepository.save(existingThread);
-
-            return chatMapper.toCreateResponse(reopenedThread, false);
+    private ChatCreateResponse openMarketThread(Long buyerId, Long companyId, Long productId,
+                                                boolean openedBySeller, AppLanguage language) {
+        Optional<ChatThread> existing = chatThreadRepository.findUnique(buyerId, companyId);
+        boolean created = false;
+        if (existing.isEmpty()) {
+            created = chatThreadRepository.insertMarketThread(buyerId, companyId, productId) == 1;
+            // Separate read: READ COMMITTED also sees the winning transaction after an insert conflict.
+            existing = chatThreadRepository.findUnique(buyerId, companyId);
         }
 
-// Chat mavjud bo‘lmasa, yangi chat yaratamiz.
-        ChatThread newThread = new ChatThread();
-        newThread.setBuyerId(buyerId);
-        newThread.setSellerCompanyId(request.getSellerCompanyId());
-        newThread.setProductId(request.getProductId());
-        newThread.setBuyerHidden(false);
-        newThread.setSellerHidden(false);
-
-        ChatThread savedThread = chatThreadRepository.save(newThread);
-
-        return chatMapper.toCreateResponse(savedThread, true);
+        ChatThread thread = existing.orElseThrow(() ->
+                new AppBadException(messageService.getMessage("chat.thread.not.found", language)));
+        if (!created) {
+            thread.setBuyerHidden(Boolean.FALSE);
+            if (openedBySeller) {
+                thread.setSellerHidden(Boolean.FALSE);
+            }
+        }
+        return chatMapper.toCreateResponse(thread, created);
     }
 
     @Override
@@ -383,41 +361,43 @@ public class ChatServiceImpl implements ChatService {
                 .thenComparing(ChatThread::getId, Comparator.reverseOrder()));
         // Page first: enrich only the requested jobs, and never fetch product summaries.
         PagedResponse<ChatThread> paged = ServiceHelper.toPagedResponse(ordered, page, perPage);
+        Map<Long, CompanySummaryResponse> companySummaries = new HashMap<>();
+        Map<Long, UserSummaryResponse> userSummaries = new HashMap<>();
         List<ChatThreadResponse> responses = paged.getItems().stream()
                 .map(thread -> toThreadResponse(thread,
                         userId.equals(thread.getBuyerId()) ? ChatParticipantType.BUYER : ChatParticipantType.SELLER,
-                        false))
+                        companySummaries.computeIfAbsent(thread.getSellerCompanyId(), companyClient::getSummary), userSummaries))
                 .toList();
         return new PagedResponse<>(responses, paged.getMeta());
     }
 
-    private ChatThreadResponse toThreadResponse(ChatThread thread, ChatParticipantType participantType) {
-        return toThreadResponse(thread, participantType, true);
-    }
-
-    private ChatThreadResponse toThreadResponse(ChatThread thread, ChatParticipantType participantType, boolean includeProduct) {
+    private ChatThreadResponse toThreadResponse(ChatThread thread, ChatParticipantType participantType,
+                                                CompanySummaryResponse company, Map<Long, UserSummaryResponse> userSummaries) {
         ChatMessage lastMessage = chatMessageRepository.findFirstByThread_IdAndDeletedFalseOrderByIdDesc(thread.getId()).orElse(null);
         long unreadCount = participantType == ChatParticipantType.BUYER
                 ? chatMessageRepository.countByThread_IdAndDeletedFalseAndSenderTypeAndBuyerReadAtIsNull(thread.getId(), ChatParticipantType.SELLER)
                 : chatMessageRepository.countByThread_IdAndDeletedFalseAndSenderTypeAndSellerReadAtIsNull(thread.getId(), ChatParticipantType.BUYER);
 
-        return chatMapper.toThreadResponse(
+        ChatThreadResponse response = chatMapper.toThreadResponse(
                 thread,
-                resolveOtherParty(thread, participantType),
+                resolveOtherParty(thread, participantType, company, userSummaries),
                 lastMessage == null ? null : toLastMessageResponse(lastMessage),
                 unreadCount,
                 null
-//                includeProduct && thread.getApplicationId() == null ? resolveProduct(thread.getProductId()) : null
         );
+        response.setCompany(chatMapper.toCompanyResponse(company));
+        return response;
     }
 
-    private ChatParticipantResponse resolveOtherParty(ChatThread thread, ChatParticipantType participantType) {
+    private ChatParticipantResponse resolveOtherParty(ChatThread thread, ChatParticipantType participantType,
+                                                      CompanySummaryResponse company, Map<Long, UserSummaryResponse> userSummaries) {
         if (participantType == ChatParticipantType.BUYER) {
-            CompanySummaryResponse company = companyClient.getSummary(thread.getSellerCompanyId());
-            return chatMapper.toCompanyParticipant(company);
+            // Kompaniya nomi company.name'da, sotuvchining ismi esa user-service'dan olinadi.
+            UserSummaryResponse owner = userSummaries.computeIfAbsent(company.getOwnerUserId(), userClient::getSummary);
+            return chatMapper.toCompanyParticipant(company, owner);
         }
 
-        UserSummaryResponse user = userClient.getSummary(thread.getBuyerId());
+        UserSummaryResponse user = userSummaries.computeIfAbsent(thread.getBuyerId(), userClient::getSummary);
         return chatMapper.toBuyerParticipant(user);
     }
 

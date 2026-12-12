@@ -129,6 +129,29 @@ class CustomerServiceTest {
     }
 
     @Test
+    void customerCanBeCreatedWithoutTypeAndWithOptionalTaxId() {
+        var request = new CustomerCreateRequest();
+        request.setCompanyId(7L);
+        request.setName("Buyer name");
+        request.setContractNumber("SH-2");
+        request.setPaymentTermDays(15);
+        var withoutStir = service.create(request, null, AppLanguage.UZ);
+        assertEquals("Buyer name", withoutStir.name());
+        assertNull(withoutStir.stir());
+        request.setStir(" 123456789 ");
+        assertEquals("123456789", service.create(request, null, AppLanguage.UZ).stir());
+    }
+
+    @Test
+    void patchKeepsOmittedTaxIdAndAllowsClearingItWithoutType() {
+        customer.setStir("123456789");
+        var omitted = new org.example.dto.customer.CustomerUpdateRequest(null,null,null,null);
+        assertEquals("123456789", service.update(101L, omitted, AppLanguage.UZ).stir());
+        var clearTax = new org.example.dto.customer.CustomerUpdateRequest(null,null,null,null,"");
+        assertNull(service.update(101L, clearTax, AppLanguage.UZ).stir());
+    }
+
+    @Test
     void rejectsAnotherCompanyBeforeReadingOrUploadingFiles() {
         company.setOwnerUserId(99L);
         CustomerException error = assertThrows(CustomerException.class,

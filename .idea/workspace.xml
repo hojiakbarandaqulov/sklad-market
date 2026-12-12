@@ -5,14 +5,15 @@
   </component>
   <component name="BackendCodeEditorMiscSettings">
     <option name="/Default/Housekeeping/FeatureSuggestion/FeatureSuggestionManager/DisabledSuggesters/=SwitchToGoToActionSuggester/@EntryIndexedValue" value="true" type="bool" />
+    <option name="/Default/Housekeeping/GlobalSettingsUpgraded/IsUpgraded/@EntryValue" value="true" type="bool" />
+    <option name="/Default/RiderDebugger/RiderRestoreDecompile/RestoreDecompileSetting/@EntryValue" value="false" type="bool" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="db21a683-eacb-49fd-afa4-a62f94ff9031" name="Changes" comment="category top api&#10;&#10;Signed-off-by: Xojiakbar Andaqulov &lt;hojiakbarandaqulov5@gmail.com&gt;">
+    <list default="true" id="db21a683-eacb-49fd-afa4-a62f94ff9031" name="Changes" comment="company service bug fix">
+      <change afterPath="$PROJECT_DIR$/company-service/src/main/resources/db/migration/V10__add_company_production_capacity.sql" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/company-service/src/main/resources/db/migration/V8__customer_tax_identity.sql" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/company-service/src/main/resources/db/migration/V9__remove_customer_type_rules.sql" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/auth-service/src/main/java/org/example/config/initializer/SuperAdminInitializer.java" beforeDir="false" afterPath="$PROJECT_DIR$/auth-service/src/main/java/org/example/config/initializer/SuperAdminInitializer.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/auth-service/src/main/java/org/example/service/KeycloakService.java" beforeDir="false" afterPath="$PROJECT_DIR$/auth-service/src/main/java/org/example/service/KeycloakService.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/auth-service/src/main/java/org/example/service/impl/AuthServiceImpl.java" beforeDir="false" afterPath="$PROJECT_DIR$/auth-service/src/main/java/org/example/service/impl/AuthServiceImpl.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/auth-service/src/main/java/org/example/service/impl/KeycloakServiceImpl.java" beforeDir="false" afterPath="$PROJECT_DIR$/auth-service/src/main/java/org/example/service/impl/KeycloakServiceImpl.java" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -176,61 +177,61 @@
   </component>
   <component name="NextEditCompletionFeaturesState">
     <decayedCancelled>
-      <entry key="MS100" value="6.684291435549594E-116" />
-      <entry key="MS500" value="1.2427380944624862E-23" />
-      <entry key="S2" value="3.469482180067989E-6" />
-      <entry key="S5" value="0.012175829311805258" />
-      <entry key="S10" value="0.1896578565790433" />
-      <entry key="S30" value="1.1929385908537373" />
-      <entry key="S60" value="1.8913366492759265" />
-      <entry key="M2" value="2.3818787977538083" />
-      <entry key="M5" value="2.7354860279954534" />
-      <entry key="M10" value="2.864788995159812" />
-      <entry key="M15" value="2.914130036081818" />
-      <entry key="M30" value="3.2173809584953292" />
-      <entry key="H1" value="4.94942852753856" />
-      <entry key="H2" value="9.14234511237737" />
-      <entry key="H4" value="20.640961821811274" />
-      <entry key="D1" value="113.77348852079986" />
-      <entry key="W1" value="187.66685661936674" />
+      <entry key="MS100" value="1.000000000654543" />
+      <entry key="MS500" value="1.0196682509217463" />
+      <entry key="S2" value="1.993724486891936" />
+      <entry key="S5" value="3.603376587331312" />
+      <entry key="S10" value="4.95584398640176" />
+      <entry key="S30" value="7.1207177466573075" />
+      <entry key="S60" value="8.22636861767159" />
+      <entry key="M2" value="9.000366908222098" />
+      <entry key="M5" value="10.093367789701338" />
+      <entry key="M10" value="14.486634651322682" />
+      <entry key="M15" value="20.891455917526255" />
+      <entry key="M30" value="39.012372429159214" />
+      <entry key="H1" value="61.99520838364236" />
+      <entry key="H2" value="84.39421164055788" />
+      <entry key="H4" value="106.65997010177243" />
+      <entry key="D1" value="212.78657055624421" />
+      <entry key="W1" value="300.5590184348459" />
     </decayedCancelled>
     <decayedSelected>
-      <entry key="MS100" value="1.0" />
-      <entry key="MS500" value="1.0000216965423592" />
-      <entry key="S2" value="1.0811979688445186" />
-      <entry key="S5" value="1.5507765769654642" />
-      <entry key="S10" value="2.3039284515640475" />
-      <entry key="S30" value="4.203037045621301" />
-      <entry key="S60" value="5.444040664590432" />
-      <entry key="M2" value="6.444928432304448" />
-      <entry key="M5" value="7.284331957583877" />
-      <entry key="M10" value="7.623757727766521" />
-      <entry key="M15" value="7.764501645395253" />
-      <entry key="M30" value="8.909904394810223" />
-      <entry key="H1" value="15.597925695540173" />
-      <entry key="H2" value="30.57798665744187" />
-      <entry key="H4" value="63.865960667448896" />
-      <entry key="D1" value="310.3208781574673" />
-      <entry key="W1" value="499.7097268758496" />
+      <entry key="MS100" value="8.83682760842173E-90" />
+      <entry key="MS500" value="1.546303678562485E-18" />
+      <entry key="S2" value="3.861590950579522E-5" />
+      <entry key="S5" value="0.023021617638286297" />
+      <entry key="S10" value="0.21355660280869238" />
+      <entry key="S30" value="1.2765803836242984" />
+      <entry key="S60" value="2.3768003572249428" />
+      <entry key="M2" value="3.4576357943208627" />
+      <entry key="M5" value="7.220242907503643" />
+      <entry key="M10" value="21.44403685958779" />
+      <entry key="M15" value="38.283982801156135" />
+      <entry key="M30" value="77.84476511831615" />
+      <entry key="H1" value="119.09338645908126" />
+      <entry key="H2" value="156.42694521914007" />
+      <entry key="H4" value="199.71737837200334" />
+      <entry key="D1" value="463.537108644294" />
+      <entry key="W1" value="686.5097685058248" />
     </decayedSelected>
     <decayedShown>
-      <entry key="MS100" value="9.577442601278689E-5" />
-      <entry key="MS500" value="0.15712729027221753" />
-      <entry key="S2" value="0.6655702683755454" />
-      <entry key="S5" value="1.2495020298627804" />
-      <entry key="S10" value="2.1987749394263862" />
-      <entry key="S30" value="5.139627949070922" />
-      <entry key="S60" value="7.153023955986769" />
-      <entry key="M2" value="8.715164545624587" />
-      <entry key="M5" value="9.968762093235096" />
-      <entry key="M10" value="10.4617819467974" />
-      <entry key="M15" value="10.660480430478586" />
-      <entry key="M30" value="12.117583722374082" />
-      <entry key="H1" value="20.5409107781806" />
-      <entry key="H2" value="39.715218148965256" />
-      <entry key="H4" value="84.50165159922423" />
-      <entry key="D1" value="424.0892905011498" />
-      <entry key="W1" value="687.3753618349177" />
+      <entry key="MS100" value="0.9592641199488033" />
+      <entry key="MS500" value="1.0110494699638979" />
+      <entry key="S2" value="1.9693873552253311" />
+      <entry key="S5" value="3.5905788596991366" />
+      <entry key="S10" value="5.123045176955476" />
+      <entry key="S30" value="8.334451505429975" />
+      <entry key="S60" value="10.546176548276401" />
+      <entry key="M2" value="12.416978735310575" />
+      <entry key="M5" value="17.2787895695701" />
+      <entry key="M10" value="35.87058158886289" />
+      <entry key="M15" value="59.09870413698858" />
+      <entry key="M30" value="116.77392878648745" />
+      <entry key="H1" value="181.02343308115533" />
+      <entry key="H2" value="240.77859644098524" />
+      <entry key="H4" value="306.3512658987299" />
+      <entry key="D1" value="676.3147918327153" />
+      <entry key="W1" value="987.0669392918988" />
     </decayedShown>
   </component>
   <component name="ProjectCodeStyleSettingsMigration">
@@ -264,6 +265,8 @@
     &quot;Gradle.Build report-service.executor&quot;: &quot;Run&quot;,
     &quot;Gradle.Build reposrt-service.executor&quot;: &quot;Run&quot;,
     &quot;Gradle.Build user-service.executor&quot;: &quot;Run&quot;,
+    &quot;Gradle.ChatCompanyOwnershipTest.executor&quot;: &quot;Run&quot;,
+    &quot;Gradle.ChatCompanyOwnershipTest.sellerReopeningHiddenChatRestoresItInSellerList.executor&quot;: &quot;Run&quot;,
     &quot;Gradle.ai-service [build].executor&quot;: &quot;Run&quot;,
     &quot;Gradle.ai-service [clean].executor&quot;: &quot;Run&quot;,
     &quot;Gradle.ai-service [jar].executor&quot;: &quot;Run&quot;,
@@ -290,6 +293,7 @@
     &quot;HTTP Request.generated-requests | #47.executor&quot;: &quot;Run&quot;,
     &quot;HTTP Request.generated-requests | #48.executor&quot;: &quot;Run&quot;,
     &quot;HTTP Request.generated-requests | #49.executor&quot;: &quot;Run&quot;,
+    &quot;HTTP Request.http | #1.executor&quot;: &quot;Run&quot;,
     &quot;RequestMappingsPanelOrder0&quot;: &quot;0&quot;,
     &quot;RequestMappingsPanelOrder1&quot;: &quot;1&quot;,
     &quot;RequestMappingsPanelWidth0&quot;: &quot;75&quot;,
@@ -378,84 +382,63 @@
       <recent name="org.example.dto" />
     </key>
   </component>
-  <component name="RunManager" selected="Gradle.sklad-jobs [build]">
+  <component name="RunManager" selected="HTTP Request.http | #1">
     <configuration default="true" type="docker-deploy" factoryName="docker-compose.yml" temporary="true">
       <deployment type="docker-compose.yml">
         <settings />
       </deployment>
       <method v="2" />
     </configuration>
-    <configuration name="category-service [bootJar]" type="GradleRunConfiguration" factoryName="Gradle" temporary="true">
+    <configuration name="ChatCompanyOwnershipTest" type="GradleRunConfiguration" factoryName="Gradle" temporary="true">
       <ExternalSystemSettings>
         <option name="executionName" />
-        <option name="externalProjectPath" value="$PROJECT_DIR$/category-service" />
+        <option name="externalProjectPath" value="$PROJECT_DIR$/chat-service" />
         <option name="externalSystemIdString" value="GRADLE" />
-        <option name="scriptParameters" />
+        <option name="scriptParameters" value="" />
         <option name="taskDescriptions">
           <list />
         </option>
         <option name="taskNames">
           <list>
-            <option value="bootJar" />
+            <option value=":test" />
+            <option value="--tests" />
+            <option value="&quot;org.example.service.impl.ChatCompanyOwnershipTest&quot;" />
           </list>
         </option>
         <option name="vmOptions" />
       </ExternalSystemSettings>
-      <ExternalSystemDebugServerProcess>true</ExternalSystemDebugServerProcess>
+      <ExternalSystemDebugServerProcess>false</ExternalSystemDebugServerProcess>
       <ExternalSystemReattachDebugProcess>true</ExternalSystemReattachDebugProcess>
       <ExternalSystemDebugDisabled>false</ExternalSystemDebugDisabled>
       <DebugAllEnabled>false</DebugAllEnabled>
-      <RunAsTest>false</RunAsTest>
+      <RunAsTest>true</RunAsTest>
       <GradleProfilingDisabled>false</GradleProfilingDisabled>
       <GradleCoverageDisabled>false</GradleCoverageDisabled>
       <method v="2" />
     </configuration>
-    <configuration name="category-service [build]" type="GradleRunConfiguration" factoryName="Gradle" temporary="true">
+    <configuration name="ChatCompanyOwnershipTest.sellerReopeningHiddenChatRestoresItInSellerList" type="GradleRunConfiguration" factoryName="Gradle" temporary="true">
       <ExternalSystemSettings>
         <option name="executionName" />
-        <option name="externalProjectPath" value="$PROJECT_DIR$/category-service" />
+        <option name="externalProjectPath" value="$PROJECT_DIR$/chat-service" />
         <option name="externalSystemIdString" value="GRADLE" />
-        <option name="scriptParameters" />
+        <option name="scriptParameters" value="" />
         <option name="taskDescriptions">
           <list />
         </option>
         <option name="taskNames">
           <list>
-            <option value="build" />
+            <option value=":test" />
+            <option value="--tests" />
+            <option value="&quot;org.example.service.impl.ChatCompanyOwnershipTest.sellerReopeningHiddenChatRestoresItInSellerList&quot;" />
           </list>
         </option>
         <option name="vmOptions" />
       </ExternalSystemSettings>
-      <ExternalSystemDebugServerProcess>true</ExternalSystemDebugServerProcess>
+      <ExternalSystemDebugServerProcess>false</ExternalSystemDebugServerProcess>
       <ExternalSystemReattachDebugProcess>true</ExternalSystemReattachDebugProcess>
       <ExternalSystemDebugDisabled>false</ExternalSystemDebugDisabled>
       <DebugAllEnabled>false</DebugAllEnabled>
-      <RunAsTest>false</RunAsTest>
-      <GradleProfilingDisabled>false</GradleProfilingDisabled>
-      <GradleCoverageDisabled>false</GradleCoverageDisabled>
-      <method v="2" />
-    </configuration>
-    <configuration name="sklad-jobs [bootJar]" type="GradleRunConfiguration" factoryName="Gradle" temporary="true">
-      <ExternalSystemSettings>
-        <option name="executionName" />
-        <option name="externalProjectPath" value="$PROJECT_DIR$/sklad-jobs" />
-        <option name="externalSystemIdString" value="GRADLE" />
-        <option name="scriptParameters" />
-        <option name="taskDescriptions">
-          <list />
-        </option>
-        <option name="taskNames">
-          <list>
-            <option value="bootJar" />
-          </list>
-        </option>
-        <option name="vmOptions" />
-      </ExternalSystemSettings>
-      <ExternalSystemDebugServerProcess>true</ExternalSystemDebugServerProcess>
-      <ExternalSystemReattachDebugProcess>true</ExternalSystemReattachDebugProcess>
-      <ExternalSystemDebugDisabled>false</ExternalSystemDebugDisabled>
-      <DebugAllEnabled>false</DebugAllEnabled>
-      <RunAsTest>false</RunAsTest>
+      <RunAsTest>true</RunAsTest>
       <GradleProfilingDisabled>false</GradleProfilingDisabled>
       <GradleCoverageDisabled>false</GradleCoverageDisabled>
       <method v="2" />
@@ -508,6 +491,9 @@
       <RunAsTest>false</RunAsTest>
       <GradleProfilingDisabled>false</GradleProfilingDisabled>
       <GradleCoverageDisabled>false</GradleCoverageDisabled>
+      <method v="2" />
+    </configuration>
+    <configuration name="http | #1" type="HttpClient.HttpRequestRunConfigurationType" factoryName="HTTP Request" temporary="true" nameIsGenerated="true" path="$PROJECT_DIR$/product-service/src/main/resources/http.http" executionIdentifier="#1" runType="Run single request">
       <method v="2" />
     </configuration>
     <configuration name="AiServiceApplication" type="SpringBootApplicationConfigurationType" factoryName="Spring Boot" nameIsGenerated="true">
@@ -665,11 +651,11 @@
     </configuration>
     <recent_temporary>
       <list>
+        <item itemvalue="HTTP Request.http | #1" />
+        <item itemvalue="Gradle.ChatCompanyOwnershipTest" />
+        <item itemvalue="Gradle.ChatCompanyOwnershipTest.sellerReopeningHiddenChatRestoresItInSellerList" />
         <item itemvalue="Gradle.sklad-jobs [dependencies]" />
         <item itemvalue="Gradle.sklad-jobs [build]" />
-        <item itemvalue="Gradle.sklad-jobs [bootJar]" />
-        <item itemvalue="Gradle.category-service [build]" />
-        <item itemvalue="Gradle.category-service [bootJar]" />
       </list>
     </recent_temporary>
   </component>
@@ -1186,21 +1172,25 @@
         </entry>
         <entry key="MAIN">
           <value>
-            <State />
+            <State>
+              <option name="FILTERS">
+                <map>
+                  <entry key="branch">
+                    <value>
+                      <list>
+                        <option value="main" />
+                      </list>
+                    </value>
+                  </entry>
+                </map>
+              </option>
+            </State>
           </value>
         </entry>
       </map>
     </option>
   </component>
   <component name="VcsManagerConfiguration">
-    <MESSAGE value="product service bug" />
-    <MESSAGE value="Merge remote-tracking branch 'origin/main'&#10;&#10;# Conflicts:&#10;#&#9;.idea/workspace.xml&#10;#&#9;product-service/src/main/java/org/example/service/impl/ProductServiceImpl.java" />
-    <MESSAGE value="saleType response bug fix" />
-    <MESSAGE value="Merge remote-tracking branch 'origin/main'&#10;&#10;# Conflicts:&#10;#&#9;.idea/workspace.xml" />
-    <MESSAGE value="location service create" />
-    <MESSAGE value="product and company service filter location product" />
-    <MESSAGE value="company response add data productCount" />
-    <MESSAGE value="skladjobs chat open" />
     <MESSAGE value="Merge branch 'feature/ai-chat-memory'" />
     <MESSAGE value="Merge remote-tracking branch 'origin/main'&#10;&#10;# Conflicts:&#10;#&#9;sklad-jobs/src/main/java/com/example/controller/ResumeController.java" />
     <MESSAGE value="Merge remote-tracking branch 'origin/main'&#10;&#10;# Conflicts:&#10;#&#9;sklad-jobs/src/main/java/com/example/controller/VacancyController.java" />
@@ -1218,7 +1208,15 @@
     <MESSAGE value="notification service yml config fix" />
     <MESSAGE value="category top api" />
     <MESSAGE value="category top api&#10;&#10;Signed-off-by: Xojiakbar Andaqulov &lt;hojiakbarandaqulov5@gmail.com&gt;" />
-    <option name="LAST_COMMIT_MESSAGE" value="category top api&#10;&#10;Signed-off-by: Xojiakbar Andaqulov &lt;hojiakbarandaqulov5@gmail.com&gt;" />
+    <MESSAGE value="Merge branch 'feature/ai-chat-memory'&#10;&#10;# Conflicts:&#10;#&#9;ai-service/AI-JOBS-HANDOFF.md&#10;#&#9;ai-service/src/main/java/org/example/ai/guest/GuestAnswerService.java&#10;#&#9;ai-service/src/main/java/org/example/ai/jobs/JobCriteria.java&#10;#&#9;ai-service/src/main/java/org/example/ai/jobs/JobMatchingService.java&#10;#&#9;ai-service/src/main/java/org/example/ai/jobs/JobPreferences.java&#10;#&#9;ai-service/src/main/java/org/example/ai/jobs/PublicJobsClient.java&#10;#&#9;ai-service/src/main/java/org/example/ai/jobs/RecommendJobsTool.java&#10;#&#9;ai-service/src/main/java/org/example/ai/jobs/SearchJobsTool.java&#10;#&#9;ai-service/src/main/java/org/example/controller/AiJobsController.java&#10;#&#9;ai-service/src/main/resources/prompts/system-agent-v5.md&#10;#&#9;ai-service/src/test/java/org/example/ai/guest/GuestAnswerServiceTest.java&#10;#&#9;ai-service/src/test/java/org/example/controller/AiJobsControllerTest.java&#10;#&#9;sklad-jobs/src/main/java/com/example/service/AiVacancyCandidatesService.java&#10;#&#9;sklad-jobs/src/test/java/com/example/repository/PublicVacancyRepositoryTest.java" />
+    <MESSAGE value="bug fix" />
+    <MESSAGE value="chat dublicat create bug fix" />
+    <MESSAGE value="chat dublicat create bug fix&#10;&#10;Signed-off-by: Xojiakbar Andaqulov &lt;hojiakbarandaqulov5@gmail.com&gt;" />
+    <MESSAGE value="company service add profile user" />
+    <MESSAGE value="Merge remote-tracking branch 'origin/main'&#10;&#10;Signed-off-by: Xojiakbar Andaqulov &lt;hojiakbarandaqulov5@gmail.com&gt;" />
+    <MESSAGE value="company service bug fix" />
+    <MESSAGE value="company service bug fix&#10;&#10;Signed-off-by: Xojiakbar Andaqulov &lt;hojiakbarandaqulov5@gmail.com&gt;" />
+    <option name="LAST_COMMIT_MESSAGE" value="company service bug fix&#10;&#10;Signed-off-by: Xojiakbar Andaqulov &lt;hojiakbarandaqulov5@gmail.com&gt;" />
   </component>
   <component name="VgoProject">
     <settings-migrated>true</settings-migrated>

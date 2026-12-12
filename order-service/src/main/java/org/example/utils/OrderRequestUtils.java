@@ -16,6 +16,10 @@ public final class OrderRequestUtils {
     private OrderRequestUtils() {
     }
 
+    public static String orderNumber(Long orderId, Long leadId) {
+        return leadId == null ? "ORD-" + orderId : "RQ-" + leadId;
+    }
+
     public static String normalizeText(String value) {
         if (value == null || value.isBlank()) {
             return null;
@@ -45,6 +49,18 @@ public final class OrderRequestUtils {
             appendText(requestContent, request.latitude().stripTrailingZeros().toPlainString());
         }
 
+        // Yangi maydonlar bo'lmasa eski idempotency hash o'zgarmaydi.
+        if (request.paymentMethod() != null || request.customerId() != null
+                || normalizeText(request.buyerName()) != null || normalizeText(request.buyerPhone()) != null
+                || request.deliveryMethod() != null) {
+            requestContent.append("buyer-selection;");
+            appendText(requestContent, request.paymentMethod() == null ? null : request.paymentMethod().name());
+            appendText(requestContent, request.customerId() == null ? null : request.customerId().toString());
+            appendText(requestContent, normalizeText(request.buyerName()));
+            appendText(requestContent, normalizeText(request.buyerPhone()));
+            appendText(requestContent, request.deliveryMethod() == null ? null : request.deliveryMethod().name());
+        }
+
         List<OrderCreateRequest.Item> sortedItems = new ArrayList<>(request.items());
         sortedItems.sort(Comparator.comparing(OrderCreateRequest.Item::productId));
 
@@ -63,6 +79,16 @@ public final class OrderRequestUtils {
         } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("SHA-256 algoritmi topilmadi", exception);
         }
+    }
+
+    // Rezervdagi kelishuv ham idempotency tarkibiga kiradi. Eski so'rovlarning hash'i o'zgarmaydi.
+    public static String createRequestHash(OrderCreateRequest request, String saleTerms) {
+        String base = createRequestHash(request);
+        if (saleTerms == null) { return base; }
+        try {
+            byte[] content = (base + ";" + saleTerms).getBytes(StandardCharsets.UTF_8);
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
+        } catch (NoSuchAlgorithmException ex) { throw new IllegalStateException(ex); }
     }
 
     private static void appendText(StringBuilder content, String text) {

@@ -50,7 +50,7 @@ public class LeadController {
     }
 
     @PatchMapping("/{id}/items")
-    @PreAuthorize("hasRole('BUYER')")
+    @PreAuthorize("hasAnyRole('BUYER','SELLER')")
     public ApiResponse<LeadResponse> updateQuantities(@PathVariable Long id,
             @Valid @RequestBody LeadQuantityUpdateRequest request,
             @RequestHeader(value = "Accept-Language", defaultValue = "UZ") AppLanguage language) {

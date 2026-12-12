@@ -24,6 +24,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -293,6 +294,7 @@ public class CatalogServiceImpl implements CatalogService {
 
     @Override
     public PageImpl<ProductResponse> getProductFilterPrice(BigDecimal fromPrice, BigDecimal toPrice, Pageable pageable) {
+
         Page<Product> products = productRepository.findByPrice(fromPrice, toPrice, pageable);
 
         List<ProductResponse> responses = products.getContent()
@@ -330,8 +332,11 @@ public class CatalogServiceImpl implements CatalogService {
             int page, int perPage) {
         validatePagination(page, perPage);
 
-        if (fromPrice.compareTo(BigDecimal.ZERO) < 0 || toPrice.compareTo(BigDecimal.ZERO) < 0) {
+        if (fromPrice != null && fromPrice.compareTo(BigDecimal.ZERO) < 0 || toPrice != null && toPrice.compareTo(BigDecimal.ZERO) < 0) {
             throw new AppBadException(resourceBundleService.getMessage("prices.negative", language));
+        }
+        if (fromPrice != null && toPrice != null && fromPrice.compareTo(toPrice) > 0) {
+            throw new AppBadException(resourceBundleService.getMessage("prices.range.invalid", language));
         }
 
         // Bosh sahifaga faqat tasdiqlangan, faol mahsulotlar chiqadi.
@@ -361,14 +366,18 @@ public class CatalogServiceImpl implements CatalogService {
                     root.get("priceType").in(PriceType.FIXED, PriceType.FROM_PRICE)
             ));
         }
-        spec = spec.and((root, query, criteriaBuilder) ->
-                criteriaBuilder.between(root.<BigDecimal>get("price"), fromPrice, toPrice));
 
-        spec = spec.and((root, query, cb) ->
-                cb.greaterThanOrEqualTo(root.<BigDecimal>get("price"), fromPrice));
+        if (fromPrice != null) {
+            spec = spec.and((root, query, cb) ->
+                    cb.greaterThanOrEqualTo(
+                            root.<BigDecimal>get("price"), fromPrice));
+        }
 
-        spec = spec.and((root, query, cb) ->
-                cb.lessThanOrEqualTo(root.<BigDecimal>get("price"), toPrice));
+        if (toPrice != null) {
+            spec = spec.and((root, query, cb) ->
+                    cb.lessThanOrEqualTo(
+                            root.<BigDecimal>get("price"), toPrice));
+        }
 
         Sort sort = switch (tab) {
             case FOR_YOU -> Sort.by(Sort.Direction.DESC, "createdAt");
@@ -384,6 +393,35 @@ public class CatalogServiceImpl implements CatalogService {
         Page<ProductResponse> result = productRepository.findAll(spec, pageable)
                 .map(productService::toResponse);
         return ServiceHelper.toPagedResponse(result);
+    }
+
+    @Override
+    public PageImpl<ProductResponse> discountsProducts(CatalogSaleType saleType, AppLanguage language, int page, int perPage) {
+        validatePagination(page, perPage);
+
+        Specification<Product> spec = (root, query, cb) -> cb.and(
+                cb.greaterThan(root.get("discountPercent"), 0),
+                cb.equal(root.get("moderationStatus"), ProductModerationStatus.APPROVED),
+                cb.isTrue(root.get("isActive")),
+                cb.isNull(root.get("deletedAt")),
+                cb.greaterThan(root.<BigDecimal>get("price"), BigDecimal.ZERO),
+                root.get("priceType").in(PriceType.FIXED, PriceType.FROM_PRICE)
+        );
+        if (saleType != null) {
+            String field = saleType == CatalogSaleType.WHOLESALE
+                    ? "wholeSale"
+                    : "retail";
+
+            spec = spec.and((root, query, cb) ->
+                    cb.isTrue(root.<Boolean>get(field)));
+        }
+        Pageable pageable = PageRequest.of(page - 1, perPage, Sort.by(Sort.Direction.DESC, "id"));
+        Page<Product> response = productRepository.findAll(spec, pageable);
+        List<ProductResponse> responseList =
+                response.stream()
+                        .map(productService::toResponse)
+                        .toList();
+        return new PageImpl<>(responseList, pageable, response.getTotalElements());
     }
 
     private ProductDto toPopularProductResponse(Product p) {

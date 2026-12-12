@@ -6,6 +6,7 @@ import org.example.dto.order.OrderResponse;
 import org.example.entity.Order;
 import org.example.enums.AppLanguage;
 import org.example.entity.OrderItem;
+import org.example.utils.OrderRequestUtils;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -15,6 +16,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class OrderMapper {
     private final ResourceBundleService messageService;
+    private final com.fasterxml.jackson.databind.ObjectMapper json;
 
     public OrderResponse toResponse(Order order, AppLanguage language) {
         List<OrderResponse.Item> items = new ArrayList<>();
@@ -24,9 +26,7 @@ public class OrderMapper {
         }
 
         // So'rovdan yaratilgan buyurtma so'rovdagi raqamni saqlaydi.
-        String orderNumber = order.getLeadId() == null
-                ? "ORD-" + order.getId()
-                : "RQ-" + order.getLeadId();
+        String orderNumber = OrderRequestUtils.orderNumber(order.getId(), order.getLeadId());
 
         return new OrderResponse(
                 order.getId(),
@@ -47,7 +47,10 @@ public class OrderMapper {
                 order.getShippedAt(),
                 order.getCancelledAt(),
                 order.getFailureReason() == null ? null : messageService.getMessage(order.getFailureReason(), language),
-                items
+                items,
+                SaleTermsMapper.read(order.getSaleTerms(), json),
+                order.getPaymentMethod(), order.getCustomerId(), order.getBuyerName(),
+                order.getBuyerPhone(), order.getDeliveryMethod()
         );
     }
 

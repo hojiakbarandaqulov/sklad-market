@@ -41,8 +41,20 @@ public record OrderCreateRequest(
         @Schema(description = "1–100 ta mahsulot pozitsiyasi. Bir productId takrorlanmasin")
         @NotEmpty
         @Size(max = 100)
-        List<@NotNull @Valid Item> items
+        List<@NotNull @Valid Item> items,
+
+        // Ixtiyoriy: eski frontend so'rovlari ham ishlashda davom etadi.
+        SaleRequest.PaymentMethod paymentMethod,
+        @Positive Long customerId,
+        @Size(max = 120) String buyerName,
+        @Size(max = 32) String buyerPhone,
+        SaleRequest.DeliveryMethod deliveryMethod
 ) {
+
+    public OrderCreateRequest(Long companyId, String key, String address, BigDecimal longitude,
+                              BigDecimal latitude, String note, List<Item> items) {
+        this(companyId, key, address, longitude, latitude, note, items, null, null, null, null, null);
+    }
 
     @Schema(name = "OrderCreateItem")
     public record Item(
