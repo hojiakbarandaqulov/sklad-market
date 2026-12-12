@@ -10,22 +10,10 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="db21a683-eacb-49fd-afa4-a62f94ff9031" name="Changes" comment="company service bug fix">
+      <change afterPath="$PROJECT_DIR$/company-service/src/main/resources/db/migration/V10__add_company_production_capacity.sql" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/company-service/src/main/resources/db/migration/V8__customer_tax_identity.sql" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/company-service/src/main/resources/db/migration/V9__remove_customer_type_rules.sql" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/chat-service/src/main/java/org/example/client/dto/CompanySummaryResponse.java" beforeDir="false" afterPath="$PROJECT_DIR$/chat-service/src/main/java/org/example/client/dto/CompanySummaryResponse.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/company-service/CUSTOMER_API_UZ.md" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/company-service/PRODUCT_COUNT_API_UZ.md" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/order-service/src/main/java/org/example/client/CompanyClient.java" beforeDir="false" afterPath="$PROJECT_DIR$/order-service/src/main/java/org/example/client/CompanyClient.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/order-service/src/main/java/org/example/dto/order/InvoiceResponse.java" beforeDir="false" afterPath="$PROJECT_DIR$/order-service/src/main/java/org/example/dto/order/InvoiceResponse.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/order-service/src/main/java/org/example/dto/order/SaleRequest.java" beforeDir="false" afterPath="$PROJECT_DIR$/order-service/src/main/java/org/example/dto/order/SaleRequest.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/order-service/src/main/java/org/example/mapper/OrderMapper.java" beforeDir="false" afterPath="$PROJECT_DIR$/order-service/src/main/java/org/example/mapper/OrderMapper.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/order-service/src/main/java/org/example/mapper/SaleTermsMapper.java" beforeDir="false" afterPath="$PROJECT_DIR$/order-service/src/main/java/org/example/mapper/SaleTermsMapper.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/order-service/src/main/java/org/example/service/impl/OrderSaleServiceImpl.java" beforeDir="false" afterPath="$PROJECT_DIR$/order-service/src/main/java/org/example/service/impl/OrderSaleServiceImpl.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/order-service/src/main/java/org/example/service/impl/SaleRequestValidator.java" beforeDir="false" afterPath="$PROJECT_DIR$/order-service/src/main/java/org/example/service/impl/SaleRequestValidator.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/order-service/src/main/java/org/example/utils/OrderRequestUtils.java" beforeDir="false" afterPath="$PROJECT_DIR$/order-service/src/main/java/org/example/utils/OrderRequestUtils.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/order-service/src/main/resources/messages/message_en.properties" beforeDir="false" afterPath="$PROJECT_DIR$/order-service/src/main/resources/messages/message_en.properties" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/order-service/src/main/resources/messages/message_ru.properties" beforeDir="false" afterPath="$PROJECT_DIR$/order-service/src/main/resources/messages/message_ru.properties" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/order-service/src/main/resources/messages/message_uz.properties" beforeDir="false" afterPath="$PROJECT_DIR$/order-service/src/main/resources/messages/message_uz.properties" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/order-service/src/test/java/org/example/OrderApiTest.java" beforeDir="false" afterPath="$PROJECT_DIR$/order-service/src/test/java/org/example/OrderApiTest.java" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -1203,7 +1191,6 @@
     </option>
   </component>
   <component name="VcsManagerConfiguration">
-    <MESSAGE value="skladjobs chat open" />
     <MESSAGE value="Merge branch 'feature/ai-chat-memory'" />
     <MESSAGE value="Merge remote-tracking branch 'origin/main'&#10;&#10;# Conflicts:&#10;#&#9;sklad-jobs/src/main/java/com/example/controller/ResumeController.java" />
     <MESSAGE value="Merge remote-tracking branch 'origin/main'&#10;&#10;# Conflicts:&#10;#&#9;sklad-jobs/src/main/java/com/example/controller/VacancyController.java" />
@@ -1228,7 +1215,8 @@
     <MESSAGE value="company service add profile user" />
     <MESSAGE value="Merge remote-tracking branch 'origin/main'&#10;&#10;Signed-off-by: Xojiakbar Andaqulov &lt;hojiakbarandaqulov5@gmail.com&gt;" />
     <MESSAGE value="company service bug fix" />
-    <option name="LAST_COMMIT_MESSAGE" value="company service bug fix" />
+    <MESSAGE value="company service bug fix&#10;&#10;Signed-off-by: Xojiakbar Andaqulov &lt;hojiakbarandaqulov5@gmail.com&gt;" />
+    <option name="LAST_COMMIT_MESSAGE" value="company service bug fix&#10;&#10;Signed-off-by: Xojiakbar Andaqulov &lt;hojiakbarandaqulov5@gmail.com&gt;" />
   </component>
   <component name="VgoProject">
     <settings-migrated>true</settings-migrated>

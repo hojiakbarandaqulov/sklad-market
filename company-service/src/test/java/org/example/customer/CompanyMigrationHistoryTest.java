@@ -14,16 +14,15 @@ class CompanyMigrationHistoryTest {
     void removingTypeRulesPreservesExistingCustomersAndTaxIds() throws Exception {
         try (var connection = java.sql.DriverManager.getConnection("jdbc:h2:mem:no_customer_type;MODE=PostgreSQL")) {
             var sql = connection.createStatement();
-            sql.execute("CREATE TABLE customer (id BIGINT PRIMARY KEY)");
+            sql.execute("CREATE TABLE customer (id BIGINT PRIMARY KEY, customer_type VARCHAR(16), stir VARCHAR(32))");
+            sql.execute("INSERT INTO customer VALUES (1, 'COMPANY', '123456789')");
+            sql.execute("ALTER TABLE customer ADD CONSTRAINT ck_customer_type CHECK (customer_type IN ('INDIVIDUAL', 'COMPANY'))");
             for (String file : new String[]{"V8__customer_tax_identity.sql", "V9__remove_customer_type_rules.sql"}) {
                 try (var resource = getClass().getClassLoader().getResourceAsStream("db/migration/" + file)) {
                     assertNotNull(resource);
                     for (String statement : new String(resource.readAllBytes(), StandardCharsets.UTF_8).split(";")) {
                         if (!statement.isBlank()) sql.execute(statement);
                     }
-                }
-                if (file.startsWith("V8")) {
-                    sql.execute("INSERT INTO customer VALUES (1, 'COMPANY', '123456789')");
                 }
             }
             var saved = sql.executeQuery("SELECT stir FROM customer WHERE id = 1");

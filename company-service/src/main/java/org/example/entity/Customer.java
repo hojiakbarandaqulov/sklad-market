@@ -27,7 +27,6 @@ public class Customer extends BaseEntity {
     @Column(length = 32)
     private String stir;
 
-    @Column(nullable = false)
     private Integer paymentTermDays;
 
     private String contractAttachId;
