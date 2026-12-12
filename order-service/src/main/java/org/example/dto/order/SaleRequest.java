@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
 public record SaleRequest(
@@ -67,8 +68,21 @@ public record SaleRequest(
         @Size(max = 32)
         @Schema(description = "Yetkazuvchi avtomobilning davlat raqami.", example = "01 A 123 BC")
         String vehicleNumber,
-        @JsonInclude(JsonInclude.Include.NON_NULL) @Valid BuyerIdentity buyerIdentity
+        @JsonInclude(JsonInclude.Include.NON_NULL) @Valid BuyerIdentity buyerIdentity,
+
+        // Qarzga sotuv uchun tanlangan sana. Bo'sh bo'lsa shartnomadagi kunlar ishlatiladi.
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(description = "CREDIT uchun ixtiyoriy to'lov sanasi.", example = "2027-02-10")
+        LocalDate paymentDueDate
 ) {
+
+    public SaleRequest(String key, PaymentMethod payment, Long customerId, String name, String phone,
+            DeliveryMethod delivery, String address, BigDecimal longitude, BigDecimal latitude, String attachment,
+            List<Item> items, VatMode vatMode, BigDecimal vatRate, DeliveryPriceMode priceMode, BigDecimal amount,
+            VatMode deliveryVatMode, BigDecimal deliveryVatRate, String vehicle, BuyerIdentity buyerIdentity) {
+        this(key, payment, customerId, name, phone, delivery, address, longitude, latitude, attachment, items,
+                vatMode, vatRate, priceMode, amount, deliveryVatMode, deliveryVatRate, vehicle, buyerIdentity, null);
+    }
 
     // Oldingi Java chaqiruvlari uchun konstruktor saqlanadi.
     public SaleRequest(String key, PaymentMethod payment, Long customerId, String name, String phone,

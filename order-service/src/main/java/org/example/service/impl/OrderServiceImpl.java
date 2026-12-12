@@ -357,8 +357,7 @@ public class OrderServiceImpl implements OrderService {
             throw new AccessDeniedException(messageService.getMessage("sale.customer.mismatch", language));
         }
         var customer = result.data();
-        if (credit && (OrderRequestUtils.normalizeText(customer.contractNumber()) == null
-                || customer.paymentTermDays() == null || customer.paymentTermDays() < 1)) {
+        if (credit && OrderRequestUtils.normalizeText(customer.contractNumber()) == null) {
             throw new AppConflictException(messageService.getMessage("sale.contract.required", language));
         }
         if (order.getBuyerName() == null) order.setBuyerName(customer.name());

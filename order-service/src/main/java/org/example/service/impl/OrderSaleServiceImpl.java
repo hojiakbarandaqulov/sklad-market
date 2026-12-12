@@ -282,6 +282,7 @@ public class OrderSaleServiceImpl implements OrderSaleService {
     private InvoiceResponse buildInvoice(Order order, SaleRequest request, String auth, AppLanguage language) {
         SaleCustomerClient.Customer customer = loadInvoiceCustomer(order, request, auth, language);
         validateCreditCustomer(order, request, customer, auth, language);
+        validatePaymentDueDate(request, language);
         validateSaleAttachment(request, auth, language);
 
         List<InvoiceResponse.Item> items = buildInvoiceItems(order, request, language);
@@ -302,7 +303,11 @@ public class OrderSaleServiceImpl implements OrderSaleService {
             SaleCustomerClient.Customer customer, String auth, AppLanguage language) {
         // Qarzga sotuvda shu xaridorga tegishli shartnoma va to'lov muddati bo'lishi kerak.
         if (request.paymentMethod() == SaleRequest.PaymentMethod.CREDIT) {
-            if (customer == null || blank(customer.contractNumber()) || customer.paymentTermDays() == null || customer.paymentTermDays() < 1) {
+            if (customer == null || blank(customer.contractNumber())) {
+                throw new AppConflictException(messageService.getMessage("sale.contract.required", language));
+            }
+            if (request.paymentDueDate() == null
+                    && (customer.paymentTermDays() == null || customer.paymentTermDays() < 1)) {
                 throw new AppConflictException(messageService.getMessage("sale.contract.required", language));
             }
             if (order.getLeadId() != null) {
@@ -478,11 +483,27 @@ public class OrderSaleServiceImpl implements OrderSaleService {
     }
 
 
+    private LocalDate saleDate() {
+        return LocalDate.ofInstant(clock.instant(), ZoneId.of("Asia/Tashkent"));
+    }
+
+    private void validatePaymentDueDate(SaleRequest request, AppLanguage language) {
+        LocalDate due = request.paymentDueDate();
+        if (due == null) {
+            return;
+        }
+        if (request.paymentMethod() != SaleRequest.PaymentMethod.CREDIT || due.isBefore(saleDate())) {
+            throw new AppBadException(messageService.getMessage("sale.payment.due.invalid", language));
+        }
+    }
+
     private InvoicePayment invoicePayment(SaleRequest request, SaleCustomerClient.Customer customer) {
         LocalDate due = null;
         if (request.paymentMethod() == SaleRequest.PaymentMethod.CREDIT) {
-            due = LocalDate.ofInstant(clock.instant(), ZoneId.of("Asia/Tashkent"))
-                    .plusDays(customer.paymentTermDays());
+            due = request.paymentDueDate();
+            if (due == null) {
+                due = saleDate().plusDays(customer.paymentTermDays());
+            }
         }
         String paymentStatus = "DECLARED_PAID";
         if (request.paymentMethod() == SaleRequest.PaymentMethod.CREDIT) {
@@ -693,7 +714,8 @@ public class OrderSaleServiceImpl implements OrderSaleService {
                 canonicalItems,
                 request.vatMode(), normalizeDecimal(request.vatRate()), request.deliveryPriceMode(),
                 normalizeDecimal(request.deliveryAmount()), request.deliveryVatMode(),
-                normalizeDecimal(request.deliveryVatRate()), OrderRequestUtils.normalizeText(request.vehicleNumber()), canonicalBuyer(request.buyerIdentity()));
+                normalizeDecimal(request.deliveryVatRate()), OrderRequestUtils.normalizeText(request.vehicleNumber()), canonicalBuyer(request.buyerIdentity()),
+                request.paymentDueDate());
         String payload = write(canonical);
         if (legacyType != null && canonical.buyerIdentity() != null) {
             com.fasterxml.jackson.databind.node.ObjectNode root = json.valueToTree(canonical);

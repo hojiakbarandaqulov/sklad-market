@@ -128,7 +128,8 @@ public final class SaleTermsMapper {
                 shippingVat,
                 shippingRate,
                 vehicle,
-                request.buyerIdentity()
+                request.buyerIdentity(),
+                request.paymentDueDate()
             );
     }
     private static String text(String value) { return OrderRequestUtils.normalizeText(value); }

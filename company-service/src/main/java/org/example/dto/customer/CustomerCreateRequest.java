@@ -24,6 +24,6 @@ public class CustomerCreateRequest {
     @Pattern(regexp = "^$|^\\+?[0-9 ()-]{7,30}$", message = "Telefon raqami noto'g'ri")
     private String phone;
 
-    @NotNull @Min(1) @Max(3650)
+    @Min(1) @Max(3650)
     private Integer paymentTermDays;
 }
