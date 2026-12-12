@@ -4,6 +4,7 @@ import org.example.ai.business.dto.BusinessResultType;
 import org.example.ai.business.dto.BusinessSearchCriteria;
 import org.example.ai.business.dto.BusinessSearchResponse;
 import org.example.ai.business.service.BusinessSearchService;
+import org.example.ai.business.service.SupplierRecommendationService;
 import org.example.ai.tool.AgentTool;
 import org.example.ai.tool.CategoryResolver;
 import org.example.ai.tool.ToolArgs;
@@ -17,6 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 @Component
 public class SearchBusinessesTool implements AgentTool {
@@ -24,11 +26,20 @@ public class SearchBusinessesTool implements AgentTool {
     public static final String NAME = "search_businesses";
 
     private final BusinessSearchService service;
+    private final SupplierRecommendationService suppliers;
     private final CategoryResolver categoryResolver;
+    private static final Pattern SUPPLIER_REQUEST = Pattern.compile(
+            "(?iuU)\\b(?:поставщик\\p{L}*|suppliers?|yetkazib\\s+beruvch\\p{L}*|етказиб\\s+берувч\\p{L}*)\\b");
 
-    public SearchBusinessesTool(BusinessSearchService service, CategoryResolver categoryResolver) {
+    public static boolean supplierRequest(String message) {
+        return message != null && SUPPLIER_REQUEST.matcher(message).find();
+    }
+
+    public SearchBusinessesTool(BusinessSearchService service, CategoryResolver categoryResolver,
+                                SupplierRecommendationService suppliers) {
         this.service = service;
         this.categoryResolver = categoryResolver;
+        this.suppliers = suppliers;
     }
 
     @Override
@@ -48,7 +59,9 @@ public class SearchBusinessesTool implements AgentTool {
     @Override
     public Map<String, Object> parametersSchema() {
         Map<String, Object> properties = new LinkedHashMap<>();
-        properties.put("query", Map.of("type", "STRING", "description", "What product or business is needed."));
+        properties.put("query", Map.of("type", "STRING", "description", "Product name only for suppliers; otherwise the product or business."));
+        properties.put("supplierOnly", Map.of("type", "BOOLEAN", "description",
+                "True for companies selling a specified product. Only verified owners of matching listings qualify."));
         properties.put("types", Map.of("type", "ARRAY", "items", Map.of("type", "STRING",
                 "enum", List.of("PRODUCT", "COMPANY")), "description", "Optional result types."));
         properties.put("categorySlug", Map.of("type", "STRING", "description", "Optional category slug."));
@@ -81,6 +94,13 @@ public class SearchBusinessesTool implements AgentTool {
             if (categoryId == null) return ToolResult.notFound("Category not found: " + categorySlug);
         }
         try {
+            if (Boolean.TRUE.equals(args.get("supplierOnly")) || (context != null && context.supplierRequest())) {
+                // A nonblank query is mandatory above. Never consult buyer activity on this public path.
+                var response = suppliers.forProduct(query, categoryId, asLong(args.get("regionId")),
+                        ToolArgs.asDouble(args.get("minPrice")), ToolArgs.asDouble(args.get("maxPrice")),
+                        ToolArgs.asInt(args.get("limit"), 8), context);
+                return RecommendSuppliersTool.results(response, args);
+            }
             BusinessSearchResponse response = service.search(new BusinessSearchCriteria(
                     query, parseTypes(args.get("types")), categoryId,
                     asLong(args.get("regionId")), ToolArgs.asDouble(args.get("minPrice")),

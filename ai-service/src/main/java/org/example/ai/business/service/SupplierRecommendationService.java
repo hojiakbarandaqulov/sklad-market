@@ -28,6 +28,7 @@ public class SupplierRecommendationService {
     private final BusinessLexicalRepository lexical;
     private final PublicCompanyContactHydrator contacts;
     private final BusinessIndexFreshnessService freshness;
+    private final SupplierListings listings;
 
     public SupplierRecommendationService(
             BuyerPreferenceService preferences,
@@ -35,13 +36,15 @@ public class SupplierRecommendationService {
             CompanyEmbeddingRepository companies,
             BusinessLexicalRepository lexical,
             PublicCompanyContactHydrator contacts,
-            BusinessIndexFreshnessService freshness) {
+            BusinessIndexFreshnessService freshness,
+            SupplierListings listings) {
         this.preferences = preferences;
         this.queryEmbeddings = queryEmbeddings;
         this.companies = companies;
         this.lexical = lexical;
         this.contacts = contacts;
         this.freshness = freshness;
+        this.listings = listings;
     }
 
     public SupplierRecommendationResponse recommend(
@@ -53,14 +56,29 @@ public class SupplierRecommendationService {
             Integer requestedLimit,
             ToolExecutionContext context) {
         rejectCrossCurrencyPriceFilter(minPrice, maxPrice);
-        int limit = Math.max(1, Math.min(requestedLimit == null ? 8 : requestedLimit, 20));
         BuyerPreferenceService.Preference preference = preferences.resolve(explicitNeed, context);
-        float[] vector = optionalEmbedding(preference.text());
+        return rank(preference, categoryId, regionId, requestedLimit, context);
+    }
+
+    /** Public catalog only, including seller and guest searches. Never access buyer activity here. */
+    public SupplierRecommendationResponse forProduct(String product, Long categoryId, Long regionId,
+            Double minPrice, Double maxPrice, int limit, ToolExecutionContext context) {
+        rejectCrossCurrencyPriceFilter(minPrice, maxPrice);
+        if (product == null || product.isBlank()) throw new IllegalArgumentException("Specify a product");
+        return rank(new BuyerPreferenceService.Preference(product, "EXPLICIT"), categoryId, regionId, limit, context);
+    }
+
+    private SupplierRecommendationResponse rank(BuyerPreferenceService.Preference preference,
+            Long categoryId, Long regionId, Integer requestedLimit, ToolExecutionContext context) {
+        int limit = Math.max(1, Math.min(requestedLimit == null ? 8 : requestedLimit, 20));
+        boolean explicit = "EXPLICIT".equals(preference.source());
+        float[] vector = explicit ? null : optionalEmbedding(preference.text());
 
         List<CompanySearchHit> semantic = vector == null ? List.of()
                 : companies.searchSuppliers(vector, categoryId, regionId, 150);
-        List<CompanySearchHit> nameMatches = lexical.searchCompanies(
-                preference.text(), categoryId, regionId, true, 150);
+        List<CompanySearchHit> nameMatches = explicit
+                ? listings.find(preference.text(), categoryId, regionId, 30)
+                : lexical.searchCompanies(preference.text(), categoryId, regionId, true, 150);
         Map<Long, CompanySearchHit> semanticById = new LinkedHashMap<>();
         Map<Long, CompanySearchHit> lexicalById = new LinkedHashMap<>();
         semantic.forEach(hit -> semanticById.putIfAbsent(hit.companyId(), hit));
@@ -81,13 +99,23 @@ public class SupplierRecommendationService {
                         .thenComparing(SupplierRecommendation::companyId))
                 .limit(limit)
                 .toList();
-        Map<String, BusinessContactLookup> publicContacts = contacts.hydrateBatch(
-                selectedWithoutContacts.stream().map(SupplierRecommendation::slug).toList(), context);
+        List<String> slugs = selectedWithoutContacts.stream().map(SupplierRecommendation::slug).toList();
+        Map<String, Long> owners = new LinkedHashMap<>();
+        if (explicit) selectedWithoutContacts.forEach(item -> owners.put(item.slug(), item.companyId()));
+        Map<String, BusinessContactLookup> publicContacts = explicit
+                ? contacts.hydrateBatch(slugs, context, owners) : contacts.hydrateBatch(slugs, context);
         if (publicContacts == null) publicContacts = Map.of();
         Map<String, BusinessContactLookup> finalContacts = publicContacts;
         List<SupplierRecommendation> ranked = selectedWithoutContacts.stream()
                 .map(item -> enrichContact(item, finalContacts))
+                .filter(item -> !explicit || item.contactStatus() == BusinessContactStatus.AVAILABLE
+                        || item.contactStatus() == BusinessContactStatus.NO_PUBLIC_FIELDS)
                 .toList();
+        if (explicit && ranked.isEmpty() && !slugs.isEmpty()
+                && (publicContacts.isEmpty() || publicContacts.values().stream()
+                .anyMatch(lookup -> lookup.status() == BusinessContactStatus.TEMPORARILY_UNAVAILABLE))) {
+            throw new IllegalStateException("Could not verify suppliers right now");
+        }
         BusinessIndexFreshness indexFreshness = freshness.snapshot(false, true);
 
         return new SupplierRecommendationResponse(
@@ -128,7 +156,7 @@ public class SupplierRecommendationService {
             reasons.add("GENERAL_CATALOG_RELEVANCE");
         }
         if (semanticScore != null) reasons.add("SEMANTIC_OFFERING_RELEVANCE");
-        if (lexicalScore != null) reasons.add("LEXICAL_NAME_OR_SLUG_MATCH");
+        if (lexicalScore != null && !"EXPLICIT".equals(source)) reasons.add("LEXICAL_NAME_OR_SLUG_MATCH");
         if (categoryId != null) reasons.add("CATEGORY_MATCH");
         if (regionId != null) reasons.add("REGION_MATCH");
         if (trust == 1.0) reasons.add("INDEXED_AS_VERIFIED");

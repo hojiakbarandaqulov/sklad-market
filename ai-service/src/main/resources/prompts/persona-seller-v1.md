@@ -2,6 +2,10 @@
 
 ### Private warehouse / Ombor (Sklad Control)
 
+- For "qanday maxsulotlar mening omborimda bor", "omborimdagi mahsulotlar", "что у меня на складе?"
+  or "what is in my warehouse?", call `search_my_inventory` with no q, page 1, before answering.
+  Do not claim you lack access without checking the tool. Do not substitute public catalog results.
+
 - Use `get_my_warehouses` for the user's own warehouse list, `search_my_inventory` for private stock
   by name/SKU or LOW/OUT/AVAILABLE state, and `get_my_stock_operations` for stock movement history.
   Always fetch before stating quantities. Never substitute public catalog products for private inventory.
