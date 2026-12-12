@@ -9,10 +9,7 @@
     <option name="/Default/RiderDebugger/RiderRestoreDecompile/RestoreDecompileSetting/@EntryValue" value="false" type="bool" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="db21a683-eacb-49fd-afa4-a62f94ff9031" name="Changes" comment="company service bug fix">
-      <change afterPath="$PROJECT_DIR$/company-service/src/main/resources/db/migration/V10__add_company_production_capacity.sql" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/company-service/src/main/resources/db/migration/V8__customer_tax_identity.sql" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/company-service/src/main/resources/db/migration/V9__remove_customer_type_rules.sql" afterDir="false" />
+    <list default="true" id="db21a683-eacb-49fd-afa4-a62f94ff9031" name="Changes" comment="company service bug fix&#10;&#10;Signed-off-by: Xojiakbar Andaqulov &lt;hojiakbarandaqulov5@gmail.com&gt;">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />

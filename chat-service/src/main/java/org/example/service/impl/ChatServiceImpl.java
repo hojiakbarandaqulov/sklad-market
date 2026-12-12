@@ -51,6 +51,15 @@ public class ChatServiceImpl implements ChatService {
             "image/webp",
             "image/jpg"
     );
+    private static final Map<String, String> ATTACHMENT_CONTENT_TYPES = Map.of(
+            "jpg", "image/jpeg",
+            "jpeg", "image/jpeg",
+            "png", "image/png",
+            "webp", "image/webp",
+            "pdf", "application/pdf",
+            "doc", "application/msword",
+            "docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    );
 
     private final ChatThreadRepository chatThreadRepository;
     private final ChatMessageRepository chatMessageRepository;
@@ -228,7 +237,7 @@ public class ChatServiceImpl implements ChatService {
         Long currentUserId = requireCurrentUserId();
         resolveThreadContext(currentUserId, threadId);
         validateImage(file);
-        return uploadFileToStorage(threadId, file);
+        return uploadFileToStorage(threadId, file, extractExtension(file.getOriginalFilename()), file.getContentType());
     }
 
     @Override
@@ -237,7 +246,12 @@ public class ChatServiceImpl implements ChatService {
         Long currentUserId = requireCurrentUserId();
         resolveThreadContext(currentUserId, threadId);
         validateFile(file);
-        return uploadFileToStorage(threadId, file);
+        String extension = extractExtension(file.getOriginalFilename());
+        String contentType = ATTACHMENT_CONTENT_TYPES.get(extension);
+        if (contentType == null) {
+            throw new AppBadException(messageService.getMessage("chat.file.type.invalid"));
+        }
+        return uploadFileToStorage(threadId, file, extension, contentType);
     }
 
     @Override
@@ -504,8 +518,8 @@ public class ChatServiceImpl implements ChatService {
         }
     }
 
-    private UploadAttachmentResponse uploadFileToStorage(Long threadId, MultipartFile file) {
-        String extension = extractExtension(file.getOriginalFilename());
+    private UploadAttachmentResponse uploadFileToStorage(Long threadId, MultipartFile file,
+                                                         String extension, String contentType) {
         String objectKey = "chat/" + threadId + "/" + UUID.randomUUID() + "." + extension;
 
         try (InputStream inputStream = file.getInputStream()) {
@@ -513,7 +527,7 @@ public class ChatServiceImpl implements ChatService {
                     .bucket(bucketName)
                     .object(objectKey)
                     .stream(inputStream, file.getSize(), -1)
-                    .contentType(file.getContentType())
+                    .contentType(contentType)
                     .build());
         } catch (Exception e) {
             throw new AppBadException(messageService.getMessage("chat.attachment.upload.failed"));

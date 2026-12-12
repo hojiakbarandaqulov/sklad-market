@@ -115,7 +115,7 @@ public class ChatController {
     @PostMapping(value = "/{threadId}/messages/file", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(
             summary = "Chat faylini yuklash",
-            description = "Faylni MinIO'ga yuklaydi va attachment_key qaytaradi. Limit: 10 MB."
+            description = "JPG, JPEG, PNG, WEBP, PDF, DOC yoki DOCX faylini yuklaydi va attachment_key qaytaradi. Limit: 10 MB."
     )
     public ApiResponse<UploadAttachmentResponse> uploadFile(
             @RequestHeader(value = "Accept-Language", defaultValue = "UZ") String language,
