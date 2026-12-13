@@ -1,6 +1,7 @@
 package org.example.service;
 
 import org.example.dto.customer.CustomerCreateRequest;
+import org.example.dto.customer.CustomerDetailsResponse;
 import org.example.dto.customer.CustomerListResponse;
 import org.example.dto.customer.CustomerResponse;
 import org.example.dto.customer.CustomerUpdateRequest;
@@ -9,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.multipart.MultipartFile;
 
 public interface CustomerService {
+    CustomerDetailsResponse details(Long id, AppLanguage language);
 
     CustomerResponse create(CustomerCreateRequest request, MultipartFile file, AppLanguage language);
 

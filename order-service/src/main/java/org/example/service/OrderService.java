@@ -31,4 +31,5 @@ public interface OrderService {
     void recover(AppLanguage language);
 
     OrderCostumerDebitResponse orderCustomerDebit(Long companyId, AppLanguage language);
+    CustomerAccountResponse customerAccount(Long companyId, Long customerId, AppLanguage language);
 }

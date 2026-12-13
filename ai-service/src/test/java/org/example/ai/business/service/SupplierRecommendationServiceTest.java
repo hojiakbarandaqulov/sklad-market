@@ -32,18 +32,18 @@ class SupplierRecommendationServiceTest {
         BusinessLexicalRepository lexical = mock(BusinessLexicalRepository.class);
         PublicCompanyContactHydrator contacts = mock(PublicCompanyContactHydrator.class);
         BusinessIndexFreshnessService freshness = mock(BusinessIndexFreshnessService.class);
+        SupplierListings listings = mock(SupplierListings.class);
         SupplierRecommendationService service = new SupplierRecommendationService(
-                preferences, embeddings, companies, lexical, contacts, freshness);
+                preferences, embeddings, companies, lexical, contacts, freshness, listings);
         ToolExecutionContext context = new ToolExecutionContext(null, "buyer", "jwt", Set.of("BUYER"), "ru");
-        float[] vector = {1f};
         when(preferences.resolve("bulk cement", context)).thenReturn(
                 new BuyerPreferenceService.Preference("bulk cement", "EXPLICIT"));
-        when(embeddings.embed("bulk cement")).thenReturn(vector);
-        when(companies.searchSuppliers(vector, 7L, 3L, 150)).thenReturn(List.of(
-                hit(2L, "second", 0.80, 15), hit(1L, "first", 0.90, 10)));
-        when(contacts.hydrateBatch(List.of("first", "second"), context)).thenReturn(
+        when(listings.find("bulk cement", 7L, 3L, 30)).thenReturn(List.of(
+                hit(2L, "second", 1.0, 10), hit(1L, "first", 1.0, 15)));
+        when(contacts.hydrateBatch(List.of("first", "second"), context, Map.of("first", 1L, "second", 2L))).thenReturn(
                 Map.of("first", BusinessContactLookup.available(
-                        new BusinessContact("+998", null, null, null))));
+                        new BusinessContact("+998", null, null, null)),
+                        "second", BusinessContactLookup.status(BusinessContactStatus.NO_PUBLIC_FIELDS)));
         when(freshness.snapshot(false, true)).thenReturn(fresh());
 
         SupplierRecommendationResponse response = service.recommend(
@@ -55,7 +55,7 @@ class SupplierRecommendationServiceTest {
                 "MATCHED_EXPLICIT_NEED", "CATEGORY_MATCH", "REGION_MATCH", "INDEXED_AS_VERIFIED");
         assertThat(response.items().get(0).contact().phonePrimary()).isEqualTo("+998");
         assertThat(response.items().get(0).contactStatus()).isEqualTo(BusinessContactStatus.AVAILABLE);
-        assertThat(response.items().get(1).contactStatus()).isEqualTo(BusinessContactStatus.NOT_CHECKED);
+        assertThat(response.items().get(1).contactStatus()).isEqualTo(BusinessContactStatus.NO_PUBLIC_FIELDS);
         assertThat(response.items().get(0).minPrice()).isNull();
         assertThat(response.disclaimer()).contains("not guaranteed");
         assertThat(response.disclaimer()).contains("different currencies");
@@ -70,7 +70,7 @@ class SupplierRecommendationServiceTest {
         PublicCompanyContactHydrator contacts = mock(PublicCompanyContactHydrator.class);
         BusinessIndexFreshnessService freshness = mock(BusinessIndexFreshnessService.class);
         SupplierRecommendationService service = new SupplierRecommendationService(
-                preferences, embeddings, companies, lexical, contacts, freshness);
+                preferences, embeddings, companies, lexical, contacts, freshness, mock(SupplierListings.class));
         ToolExecutionContext context = new ToolExecutionContext(null, "buyer", "jwt", Set.of("BUYER"), "uz");
         float[] vector = {1f};
         when(preferences.resolve(null, context)).thenReturn(
@@ -93,7 +93,7 @@ class SupplierRecommendationServiceTest {
         SupplierRecommendationService service = new SupplierRecommendationService(
                 mock(BuyerPreferenceService.class), mock(BusinessQueryEmbeddingService.class),
                 mock(CompanyEmbeddingRepository.class), mock(BusinessLexicalRepository.class),
-                mock(PublicCompanyContactHydrator.class), mock(BusinessIndexFreshnessService.class));
+                mock(PublicCompanyContactHydrator.class), mock(BusinessIndexFreshnessService.class), mock(SupplierListings.class));
 
         assertThatThrownBy(() -> service.recommend(
                 "cement", null, null, 100.0, 200.0, 5, null))

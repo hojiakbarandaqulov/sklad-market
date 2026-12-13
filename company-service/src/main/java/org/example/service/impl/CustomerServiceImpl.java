@@ -10,6 +10,7 @@ import org.example.dto.attach.AttachDto;
 import org.example.dto.customer.*;
 import org.example.dto.orderInternal.Costumers;
 import org.example.dto.orderInternal.OrderCostumerDebitResponse;
+import org.example.dto.orderInternal.CustomerAccountResponse;
 import org.example.entity.Company;
 import org.example.entity.Customer;
 import org.example.enums.AppLanguage;
@@ -155,6 +156,28 @@ public class CustomerServiceImpl implements CustomerService {
     }
 
     @Override
+    public CustomerDetailsResponse details(Long id, AppLanguage language) {
+        Customer customer = ownedCustomer(id, language);
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (!(authentication instanceof JwtAuthenticationToken jwt)) {
+            throw new CustomerException(403, messageService.getMessage("customer.company.forbidden", language));
+        }
+        ApiResponse<CustomerAccountResponse> account;
+        try {
+            account = orderClient.customerAccount(id, customer.getCompany().getId(), language.name(),
+                    "Bearer " + jwt.getToken().getTokenValue());
+        } catch (FeignException exception) {
+            throw new CustomerException(503, messageService.getMessage("customer.debt.unavailable", language));
+        }
+        if (account == null || !Boolean.TRUE.equals(account.getSuccess()) || account.getData() == null
+                || !id.equals(account.getData().customerId())
+                || !customer.getCompany().getId().equals(account.getData().companyId())) {
+            throw new CustomerException(503, messageService.getMessage("customer.debt.unavailable", language));
+        }
+        return new CustomerDetailsResponse(response(customer), account.getData());
+    }
+
+    @Override
     @Transactional
     public CustomerResponse update(Long id, CustomerUpdateRequest request, AppLanguage language) {
         Customer customer = ownedCustomer(id, language);
@@ -210,7 +233,7 @@ public class CustomerServiceImpl implements CustomerService {
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(customer.getContractContentType()))
                 .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
-                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline()
                         .filename(customer.getContractFileName(), StandardCharsets.UTF_8).build().toString())
                 .body(result.getBody());
     }

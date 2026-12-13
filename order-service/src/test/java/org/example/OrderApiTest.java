@@ -278,6 +278,11 @@ class OrderApiTest {
         assertThat(created.path("buyerPhone").asText()).isEqualTo("+998901234567");
         assertThat(created.path("deliveryMethod").asText()).isEqualTo("PICKUP");
         assertThat(orders.findById(id).orElseThrow().getCustomerId()).isEqualTo(5L);
+        var pendingAccount = data(call(
+                get("/internal/orders/customers/5/account").param("companyId", "1"), "seller", 200));
+        assertThat(pendingAccount.path("orders").size()).isEqualTo(1);
+        assertThat(pendingAccount.path("orders").get(0).path("paymentStatus").asText()).isEqualTo("PENDING_SALE");
+        assertThat(pendingAccount.path("soldByCurrency").size()).isZero();
         when(control.availability(id, 1L, "UZ")).thenReturn(List.of(
                 new ControlClient.Availability(100L, new BigDecimal("2"), new BigDecimal("5"), new BigDecimal("7"))));
         var checkout = data(call(get(root(id) + "/checkout"), "seller", 200));
@@ -457,6 +462,134 @@ class OrderApiTest {
         call(post(root(id)+"/complete-sale").content(salePayload("x")),"stranger",403);
         call(post(root(id)+"/complete-sale").content(salePayload("x").replace("PICKUP","DELIVERY")),"seller",400);
         verify(control,never()).complete(anyLong(),any(), anyString());
+    }
+
+    @Test
+    void creditPrepaymentAndMultipleReceiptsAreIncludedInInvoiceAndCustomerStatistics() throws Exception {
+        long orderId = create("prepayment-order", "2");
+        when(saleCustomers.get(5L, "Bearer seller")).thenReturn(new SaleCustomerClient.Envelope(true,
+                new SaleCustomerClient.Customer(5L, 1L, "Buyer", "123", "CONTRACT-1", 30)));
+        when(saleFiles.info("first.pdf", "Bearer seller"))
+                .thenReturn(new SaleFileClient.Info("first.pdf", 100L, "application/pdf"));
+        when(saleFiles.info("second.png", "Bearer seller"))
+                .thenReturn(new SaleFileClient.Info("second.png", 100L, "image/png"));
+        when(control.complete(eq(orderId), any(), anyString())).thenAnswer(call -> {
+            remoteStates.put(orderId, "COMMITTED");
+            return reservation(orderId);
+        });
+        var request = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(salePayload("partial-sale"));
+        request.put("paymentMethod", "CREDIT");
+        request.put("customerId", 5);
+        request.put("prepaymentType", "PERCENT");
+        request.put("prepaymentValue", 30);
+        request.putArray("attachmentIds").add("first.pdf").add("second.png");
+
+        var invoice = data(call(post(root(orderId) + "/complete-sale")
+                .content(json.writeValueAsString(request)), "seller", 200));
+
+        assertThat(invoice.path("paidAmount").decimalValue()).isEqualByComparingTo("4500");
+        assertThat(invoice.path("remainingAmount").decimalValue()).isEqualByComparingTo("10500");
+        assertThat(invoice.path("paymentStatus").asText()).isEqualTo("PARTIALLY_PAID");
+        assertThat(invoice.path("attachmentIds").size()).isEqualTo(2);
+        assertThat(data(call(get(root(orderId) + "/invoice"), "buyer", 200))).isEqualTo(invoice);
+        call(post(root(orderId) + "/complete-sale").content(json.writeValueAsString(request)), "seller", 200);
+        verify(control, times(1)).complete(eq(orderId), any(), anyString());
+
+        var account = data(call(get("/internal/orders/customers/5/account").param("companyId", "1"), "seller", 200));
+        assertThat(account.path("soldByCurrency").path("UZS").decimalValue()).isEqualByComparingTo("15000");
+        assertThat(account.path("paidByCurrency").path("UZS").decimalValue()).isEqualByComparingTo("4500");
+        assertThat(account.path("remainingByCurrency").path("UZS").decimalValue()).isEqualByComparingTo("10500");
+        assertThat(account.path("orders").size()).isEqualTo(1);
+        call(get("/internal/orders/customers/5/account").param("companyId", "1"), "stranger", 403);
+        var debts = data(call(get("/internal/orders/customer-debts").param("companyId", "1"), "seller", 200));
+        assertThat(debts.path("costumers").get(0).path("amountByCurrency").path("UZS").decimalValue())
+                .isEqualByComparingTo("10500");
+
+        request.put("prepaymentValue", 40);
+        call(post(root(orderId) + "/complete-sale").content(json.writeValueAsString(request)), "seller", 409);
+    }
+
+    @Test
+    void prepaymentNeedsReceiptAndCannotExceedSaleTotal() throws Exception {
+        long orderId = create("prepayment-invalid", "2");
+        when(saleCustomers.get(5L, "Bearer seller")).thenReturn(new SaleCustomerClient.Envelope(true,
+                new SaleCustomerClient.Customer(5L, 1L, "Buyer", "123", "CONTRACT-1", 30)));
+        var request = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(salePayload("invalid-prepayment"));
+        request.put("paymentMethod", "CREDIT");
+        request.put("customerId", 5);
+        request.put("prepaymentType", "AMOUNT");
+        request.put("prepaymentValue", 5000);
+        call(post(root(orderId) + "/complete-sale").content(json.writeValueAsString(request)), "seller", 400);
+        when(saleFiles.info("receipt.pdf", "Bearer seller"))
+                .thenReturn(new SaleFileClient.Info("receipt.pdf", 100L, "application/pdf"));
+        request.put("attachmentId", "receipt.pdf");
+        request.put("prepaymentValue", 15001);
+        call(post(root(orderId) + "/complete-sale").content(json.writeValueAsString(request)), "seller", 400);
+        request.put("prepaymentType", "PERCENT");
+        request.put("prepaymentValue", 101);
+        call(post(root(orderId) + "/complete-sale").content(json.writeValueAsString(request)), "seller", 400);
+        request.put("prepaymentType", "AMOUNT");
+        request.put("prepaymentValue", 5000);
+        when(saleFiles.info("receipt.pdf", "Bearer seller"))
+                .thenReturn(new SaleFileClient.Info("receipt.pdf", 4L * 1024 * 1024, "application/pdf"));
+        call(post(root(orderId) + "/complete-sale").content(json.writeValueAsString(request)), "seller", 400);
+        verify(control, never()).complete(eq(orderId), any(), anyString());
+    }
+
+    @Test
+    void fullAmountPrepaymentAcceptsLegacySingleReceiptAndLeavesNoDebt() throws Exception {
+        long orderId = create("full-prepayment-order", "2");
+        when(saleCustomers.get(5L, "Bearer seller")).thenReturn(new SaleCustomerClient.Envelope(true,
+                new SaleCustomerClient.Customer(5L, 1L, "Buyer", "123", "CONTRACT-1", 30)));
+        when(saleFiles.info("receipt.pdf", "Bearer seller"))
+                .thenReturn(new SaleFileClient.Info("receipt.pdf", 100L, "application/pdf"));
+        when(control.complete(eq(orderId), any(), anyString())).thenAnswer(call -> {
+            remoteStates.put(orderId, "COMMITTED");
+            return reservation(orderId);
+        });
+        var request = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(salePayload("full-prepayment"));
+        request.put("paymentMethod", "CREDIT");
+        request.put("customerId", 5);
+        request.put("prepaymentType", "AMOUNT");
+        request.put("prepaymentValue", 15000);
+        request.put("attachmentId", "receipt.pdf");
+
+        var invoice = data(call(post(root(orderId) + "/complete-sale")
+                .content(json.writeValueAsString(request)), "seller", 200));
+
+        assertThat(invoice.path("paymentStatus").asText()).isEqualTo("PAID");
+        assertThat(invoice.path("remainingAmount").decimalValue()).isEqualByComparingTo("0");
+        assertThat(invoice.path("attachmentIds").get(0).asText()).isEqualTo("receipt.pdf");
+        var debts = data(call(get("/internal/orders/customer-debts").param("companyId", "1"), "seller", 200));
+        assertThat(debts.path("costumers").size()).isZero();
+    }
+
+    @Test
+    void percentagePrepaymentPreservesFractionalSaleAmounts() throws Exception {
+        long orderId = create("fractional-prepayment", "2");
+        when(saleCustomers.get(5L, "Bearer seller")).thenReturn(new SaleCustomerClient.Envelope(true,
+                new SaleCustomerClient.Customer(5L, 1L, "Buyer", "123", "CONTRACT-1", 30)));
+        when(saleFiles.info("receipt.pdf", "Bearer seller"))
+                .thenReturn(new SaleFileClient.Info("receipt.pdf", 100L, "application/pdf"));
+        when(control.complete(eq(orderId), any(), anyString())).thenAnswer(call -> {
+            remoteStates.put(orderId, "COMMITTED");
+            return reservation(orderId);
+        });
+        var request = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(salePayload("fractional-sale"));
+        request.put("paymentMethod", "CREDIT");
+        request.put("customerId", 5);
+        request.put("prepaymentType", "PERCENT");
+        request.put("prepaymentValue", 100);
+        request.putArray("attachmentIds").add("receipt.pdf");
+        var item = (com.fasterxml.jackson.databind.node.ObjectNode) request.path("items").get(0);
+        item.put("quantity", new BigDecimal("0.001"));
+        item.put("unitPrice", new BigDecimal("0.001"));
+
+        var invoice = data(call(post(root(orderId) + "/complete-sale")
+                .content(json.writeValueAsString(request)), "seller", 200));
+
+        assertThat(invoice.path("paidAmount").decimalValue()).isEqualByComparingTo("0.000001");
+        assertThat(invoice.path("remainingAmount").decimalValue()).isEqualByComparingTo("0");
     }
 
     @Test void contractCreditStoresDueDateAndDefiniteStockFailureAllowsANewAttempt() throws Exception {

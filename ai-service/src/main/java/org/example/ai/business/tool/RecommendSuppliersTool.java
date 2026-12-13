@@ -43,7 +43,8 @@ public class RecommendSuppliersTool implements AgentTool {
     @Override
     public Map<String, Object> parametersSchema() {
         Map<String, Object> properties = new LinkedHashMap<>();
-        properties.put("need", Map.of("type", "STRING", "description", "Optional description of the buyer's need."));
+        properties.put("need", Map.of("type", "STRING", "description",
+                "Product name only, without supplier, location or request words. Required if a product is specified."));
         properties.put("categorySlug", Map.of("type", "STRING", "description", "Optional category slug."));
         properties.put("regionId", Map.of("type", "INTEGER", "description", "Optional desired region id."));
         properties.put("limit", Map.of("type", "INTEGER", "description", "Maximum suppliers, default 8, max 20."));
@@ -70,21 +71,25 @@ public class RecommendSuppliersTool implements AgentTool {
                     ToolArgs.asString(args.get("need")), categoryId, asLong(args.get("regionId")),
                     null, null,
                     args.get("limit") instanceof Number number ? number.intValue() : null, context);
-            Map<String, Object> data = new LinkedHashMap<>();
-            data.put("kind", "supplier_recommendations");
-            data.put("presentation", ToolArgs.presentation(args.get("presentation")));
-            data.put("personalizationSource", response.personalizationSource());
-            data.put("count", response.count());
-            data.put("items", response.items());
-            data.put("scoreMeaning", response.scoreMeaning());
-            data.put("disclaimer", response.disclaimer());
-            data.put("indexFreshness", response.indexFreshness());
-            return ToolResult.ok(data);
+            return results(response, args);
         } catch (IllegalArgumentException e) {
             return ToolResult.error(e.getMessage(), 400);
         } catch (RuntimeException e) {
             return ToolResult.error("Supplier recommendations are temporarily unavailable", null);
         }
+    }
+
+    static ToolResult results(SupplierRecommendationResponse response, Map<String, Object> args) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("kind", "supplier_recommendations");
+        data.put("presentation", ToolArgs.presentation(args.get("presentation")));
+        data.put("personalizationSource", response.personalizationSource());
+        data.put("count", response.count());
+        data.put("items", response.items());
+        data.put("scoreMeaning", response.scoreMeaning());
+        data.put("disclaimer", response.disclaimer());
+        data.put("indexFreshness", response.indexFreshness());
+        return ToolResult.ok(data);
     }
 
     private Long asLong(Object value) {

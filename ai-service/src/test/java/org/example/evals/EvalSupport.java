@@ -75,7 +75,7 @@ final class EvalSupport {
                 new ListCategoriesTool(gateway),
                 new GetCatalogFiltersTool(gateway, categoryResolver, mock(ProductEmbeddingRepository.class)),
                 new FindSimilarProductsTool(searchService),
-                new SearchBusinessesTool(mock(BusinessSearchService.class), categoryResolver),
+                new SearchBusinessesTool(mock(BusinessSearchService.class), categoryResolver, mock(SupplierRecommendationService.class)),
                 new RecommendSuppliersTool(mock(SupplierRecommendationService.class), categoryResolver),
                 new GetCartTool(gateway),
                 new GetMyLeadsTool(gateway),

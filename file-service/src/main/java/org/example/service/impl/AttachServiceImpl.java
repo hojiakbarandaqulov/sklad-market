@@ -23,6 +23,8 @@ import java.io.InputStream;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.UUID;
+import java.util.List;
+import java.util.ArrayList;
 
 @Slf4j
 @Service
@@ -81,6 +83,40 @@ public class AttachServiceImpl implements AttachService {
         } catch (Exception e) {
             throw new AppBadException(messageService.getMessage("file.upload.failed", language));
         }
+    }
+
+    @Override
+    public List<AttachDto> uploadFiles(List<MultipartFile> files, AppLanguage language) {
+        if (files == null || files.isEmpty() || files.size() > 5) {
+            throw new AppBadException(messageService.getMessage("file.batch.count.invalid", language));
+        }
+        long totalBytes = 0;
+        for (MultipartFile file : files) {
+            if (file == null || file.isEmpty()) {
+                throw new AppBadException(messageService.getMessage("file.batch.empty", language));
+            }
+            totalBytes += file.getSize();
+        }
+        if (totalBytes > 3 * 1024 * 1024) {
+            throw new AppBadException(messageService.getMessage("file.batch.size.invalid", language));
+        }
+        List<AttachDto> uploaded = new ArrayList<>();
+        try {
+            for (MultipartFile file : files) {
+                uploaded.add(uploadFile(file, language));
+            }
+        } catch (RuntimeException failure) {
+            // Keyingi fayl yuklanmasa, shu so'rovda yuklangan fayllar tozalanadi.
+            for (AttachDto attachment : uploaded) {
+                try {
+                    delete(attachment.getId(), language);
+                } catch (RuntimeException cleanupFailure) {
+                    failure.addSuppressed(cleanupFailure);
+                }
+            }
+            throw failure;
+        }
+        return uploaded;
     }
 
     @Override

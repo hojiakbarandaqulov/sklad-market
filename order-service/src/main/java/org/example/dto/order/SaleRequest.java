@@ -73,8 +73,42 @@ public record SaleRequest(
         // Qarzga sotuv uchun tanlangan sana. Bo'sh bo'lsa shartnomadagi kunlar ishlatiladi.
         @JsonInclude(JsonInclude.Include.NON_NULL)
         @Schema(description = "CREDIT uchun ixtiyoriy to'lov sanasi.", example = "2027-02-10")
-        LocalDate paymentDueDate
+        LocalDate paymentDueDate,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(description = "1–5 ta yuklangan chek ID'si. Fayllarning umumiy hajmi 3 MB gacha. attachmentId ham qabul qilinadi.")
+        @Size(max = 5) List<@NotBlank @Size(max = 255) String> attachmentIds,
+        @Schema(description = "CREDIT oldindan to'lovi: AMOUNT — summa, PERCENT — foiz.")
+        @JsonInclude(JsonInclude.Include.NON_NULL) PrepaymentType prepaymentType,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @DecimalMin("0") @Digits(integer = 16, fraction = 3) BigDecimal prepaymentValue
 ) {
+    public SaleRequest(String key, PaymentMethod payment, Long customerId, String name, String phone,
+            DeliveryMethod delivery, String address, BigDecimal longitude, BigDecimal latitude, String attachment,
+            List<Item> items, VatMode vatMode, BigDecimal vatRate, DeliveryPriceMode priceMode, BigDecimal amount,
+            VatMode deliveryVatMode, BigDecimal deliveryVatRate, String vehicle, BuyerIdentity buyerIdentity,
+            LocalDate paymentDueDate) {
+        this(key, payment, customerId, name, phone, delivery, address, longitude, latitude, attachment, items,
+                vatMode, vatRate, priceMode, amount, deliveryVatMode, deliveryVatRate, vehicle, buyerIdentity,
+                paymentDueDate, null, null, null);
+    }
+
+    // Eski attachmentId ham yangi ro'yxat bilan bir xil tekshiruvdan o'tadi.
+    public List<String> receiptIds() {
+        java.util.LinkedHashSet<String> receipts = new java.util.LinkedHashSet<>();
+        if (attachmentId != null && !attachmentId.isBlank()) {
+            receipts.add(attachmentId.strip());
+        }
+        if (attachmentIds != null) {
+            for (String id : attachmentIds) {
+                if (id != null && !id.isBlank()) {
+                    receipts.add(id.strip());
+                }
+            }
+        }
+        return List.copyOf(receipts);
+    }
+
+    public enum PrepaymentType { AMOUNT, PERCENT }
 
     public SaleRequest(String key, PaymentMethod payment, Long customerId, String name, String phone,
             DeliveryMethod delivery, String address, BigDecimal longitude, BigDecimal latitude, String attachment,

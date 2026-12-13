@@ -124,7 +124,10 @@ public final class SaleTermsMapper {
                 shippingRate,
                 vehicle,
                 request.buyerIdentity(),
-                request.paymentDueDate()
+                request.paymentDueDate(),
+                request.attachmentIds(),
+                request.prepaymentType(),
+                request.prepaymentValue()
             );
     }
     private static String text(String value) { return OrderRequestUtils.normalizeText(value); }

@@ -12,6 +12,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import java.util.List;
 @RequiredArgsConstructor
 @RestController
 @RequestMapping("api/v1/attach")
@@ -24,6 +25,14 @@ public class AttachController {
                                          @RequestHeader(value = "Accept-Language", defaultValue = "UZ") AppLanguage language) {
         AttachDto dto = attachService.uploadFile(file, language);
         return ApiResponse.successResponse(dto);
+    }
+
+    @PostMapping(value = "/upload-batch", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('SELLER')")
+    public ApiResponse<List<AttachDto>> uploadBatch(
+            @RequestParam("files") List<MultipartFile> files,
+            @RequestHeader(value = "Accept-Language", defaultValue = "UZ") AppLanguage language) {
+        return ApiResponse.successResponse(attachService.uploadFiles(files, language));
     }
 
     @PermitAll

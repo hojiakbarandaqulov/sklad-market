@@ -61,6 +61,12 @@ public class PublicCompanyContactHydrator {
      * downstream latency. Missing/slow contacts are omitted while the indexed results survive.
      */
     public Map<String, BusinessContactLookup> hydrateBatch(List<String> slugs, ToolExecutionContext context) {
+        return hydrateBatch(slugs, context, Map.of());
+    }
+
+    /** Reuse the same bounded public lookup to verify the listing owner and current status. */
+    public Map<String, BusinessContactLookup> hydrateBatch(List<String> slugs, ToolExecutionContext context,
+                                                           Map<String, Long> requiredOwners) {
         if (slugs == null || slugs.isEmpty() || maxLookups == 0) return Map.of();
         Set<String> unique = new LinkedHashSet<>();
         for (String slug : slugs) {
@@ -71,7 +77,7 @@ public class PublicCompanyContactHydrator {
         for (String slug : unique) {
             try {
                 futures.add(CompletableFuture.supplyAsync(
-                        () -> new ContactLookup(slug, lookup(slug, context)), executor));
+                        () -> new ContactLookup(slug, lookup(slug, context, requiredOwners.get(slug))), executor));
             } catch (RejectedExecutionException saturated) {
                 // Optional enrichment is shed under load; indexed discovery remains available.
             }
@@ -85,6 +91,10 @@ public class PublicCompanyContactHydrator {
     }
 
     private BusinessContactLookup lookup(String slug, ToolExecutionContext context) {
+        return lookup(slug, context, null);
+    }
+
+    private BusinessContactLookup lookup(String slug, ToolExecutionContext context, Long requiredOwner) {
         if (slug == null || slug.isBlank()) {
             return BusinessContactLookup.status(BusinessContactStatus.NOT_CHECKED);
         }
@@ -93,6 +103,10 @@ public class PublicCompanyContactHydrator {
             RemoteCompanyDetail company = client.fetch(slug, language);
             if (company == null) {
                 return BusinessContactLookup.status(BusinessContactStatus.TEMPORARILY_UNAVAILABLE);
+            }
+            if (requiredOwner != null && (!requiredOwner.equals(company.id()) || !slug.equals(company.slug())
+                    || !"VERIFIED".equals(company.status()))) {
+                return BusinessContactLookup.status(BusinessContactStatus.NOT_FOUND);
             }
             BusinessContact contact = new BusinessContact(company.phonePrimary(), company.phoneSecondary(),
                     company.website(), company.address());

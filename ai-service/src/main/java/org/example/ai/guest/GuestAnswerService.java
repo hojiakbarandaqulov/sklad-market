@@ -26,7 +26,8 @@ public class GuestAnswerService {
     private final UsageLedgerService usage;
     private final String model;
     private static final Map<String, Object> SCHEMA = Map.of("type", "OBJECT", "properties", Map.of(
-            "query", Map.of("type", "STRING", "description", "Specific product or supplier to find, up to 300 characters."),
+            "query", Map.of("type", "STRING", "description", "Product name only for supplier requests, otherwise product or company."),
+            "supplierOnly", Map.of("type", "BOOLEAN", "description", "True for suppliers of a specified product."),
             "types", Map.of("type", "ARRAY", "items", Map.of("type", "STRING", "enum", List.of("PRODUCT", "COMPANY")))),
             "required", List.of("query"));
 
@@ -94,7 +95,7 @@ public class GuestAnswerService {
             exchange.add(new ModelToolCallEntry(text.toString(), calls));
             List<ToolCallOutcome> outcomes = new ArrayList<>();
             for (ToolCallRequest call : calls) {
-                ToolResult result = executePublicSearch(call, locale, cancelled);
+                ToolResult result = executePublicSearch(call, locale, cancelled, SearchBusinessesTool.supplierRequest(claim.prompt()));
                 if (result.success()) {
                     // One compact result panel, not repeated catalog pages across tool iterations.
                     resultSets.clear();
@@ -108,6 +109,10 @@ public class GuestAnswerService {
     }
 
     ToolResult executePublicSearch(ToolCallRequest call, String locale, AtomicBoolean cancelled) {
+        return executePublicSearch(call, locale, cancelled, false);
+    }
+
+    private ToolResult executePublicSearch(ToolCallRequest call, String locale, AtomicBoolean cancelled, boolean supplierRequest) {
         if (cancelled.get()) return ToolResult.error("Search cancelled", 503);
         if (SearchJobsTool.NAME.equals(call.name())) {
             try {
@@ -125,6 +130,7 @@ public class GuestAnswerService {
             Map<String, Object> args = new LinkedHashMap<>();
             args.put("query", query);
             args.put("limit", 3);
+            if (supplierRequest || Boolean.TRUE.equals(call.args().get("supplierOnly"))) args.put("supplierOnly", true);
             if (call.args().get("types") != null) args.put("types", call.args().get("types"));
             // No JWT, identity, category lookup, personal recommendation or caller-controlled role.
             return publicSearch.execute(args, new ToolExecutionContext(null, null, null, Set.of(), locale));

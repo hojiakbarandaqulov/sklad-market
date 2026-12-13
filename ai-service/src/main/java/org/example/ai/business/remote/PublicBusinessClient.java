@@ -19,6 +19,7 @@ import java.time.Duration;
 public class PublicBusinessClient {
 
     private final RestClient restClient;
+    private final RestClient supplierClient;
 
     public PublicBusinessClient(
             @Value("${ai.gateway.base-url}") String baseUrl,
@@ -28,6 +29,21 @@ public class PublicBusinessClient {
         requestFactory.setConnectTimeout(timeoutMillis);
         requestFactory.setReadTimeout(timeoutMillis);
         this.restClient = RestClient.builder().baseUrl(baseUrl).requestFactory(requestFactory).build();
+        var shortRequest = new SimpleClientHttpRequestFactory();
+        shortRequest.setConnectTimeout(1000);
+        shortRequest.setReadTimeout(1500);
+        this.supplierClient = RestClient.builder().baseUrl(baseUrl).requestFactory(shortRequest).build();
+    }
+
+    public RemoteBusinessProductPage supplierProducts(String term, Long categoryId, Long regionId) {
+        var envelope = supplierClient.get().uri(builder -> {
+            builder.path("/api/v1/catalog").queryParam("q", "{q}").queryParam("page", 1).queryParam("perPage", 50);
+            if (categoryId != null) builder.queryParam("category", categoryId);
+            if (regionId != null) builder.queryParam("regionId", regionId);
+            return builder.build(term);
+        }).header(HttpHeaders.ACCEPT_LANGUAGE, "UZ").retrieve()
+                .body(new ParameterizedTypeReference<GatewayEnvelope<RemoteBusinessProductPage>>() {});
+        return envelope != null && Boolean.TRUE.equals(envelope.success()) ? envelope.data() : null;
     }
 
     public RemoteBusinessProductPage fetchProducts(int page, int perPage) {

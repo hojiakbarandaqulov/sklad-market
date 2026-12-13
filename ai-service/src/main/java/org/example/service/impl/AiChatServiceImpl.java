@@ -264,7 +264,8 @@ public class AiChatServiceImpl implements AiChatService {
             List<ToolSpec> toolSpecs = availableTools.stream()
                     .map(tool -> new ToolSpec(tool.name(), tool.description(), tool.parametersSchema()))
                     .toList();
-            ToolExecutionContext toolContext = new ToolExecutionContext(conversation.getId(), userSub, bearerToken, callerRoles, locale);
+            ToolExecutionContext toolContext = new ToolExecutionContext(conversation.getId(), userSub, bearerToken,
+                    callerRoles, locale, org.example.ai.business.tool.SearchBusinessesTool.supplierRequest(trimmed));
 
             StringBuilder assistantText = new StringBuilder();
             List<ToolExchangeEntry> pendingExchange = new ArrayList<>();

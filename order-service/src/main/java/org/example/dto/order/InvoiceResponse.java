@@ -71,8 +71,48 @@ public record InvoiceResponse(
         String sellerStir,
         String buyerStir,
         Long buyerCompanyId,
-        String sellerLogoUrl
+        String sellerLogoUrl,
+        List<String> attachmentIds,
+        SaleRequest.PrepaymentType prepaymentType,
+        BigDecimal prepaymentValue,
+        BigDecimal paidAmount,
+        BigDecimal remainingAmount
 ) {
+    public InvoiceResponse(String number, Long orderId, Long companyId, Long buyerId, Long leadId,
+            String currency, String buyerName, String buyerPhone, SaleRequest.DeliveryMethod deliveryMethod,
+            String deliveryAddress, BigDecimal longitude, BigDecimal latitude, SaleRequest.PaymentMethod paymentMethod,
+            String paymentStatus, Long customerId, String companyName, String contractNumber, LocalDate paymentDueDate,
+            String attachmentId, BigDecimal totalAmount, Instant issuedAt, List<Item> items,
+            SaleRequest.VatMode vatMode, BigDecimal vatRate, SaleRequest.DeliveryPriceMode deliveryPriceMode,
+            BigDecimal deliveryAmount, SaleRequest.VatMode deliveryVatMode, BigDecimal deliveryVatRate,
+            String vehicleNumber, BigDecimal subtotalAmount, BigDecimal discountTotalAmount, BigDecimal vatAmount,
+            BigDecimal deliveryVatAmount, BigDecimal amountWithoutVat, String sellerStir, String buyerStir,
+            Long buyerCompanyId, String sellerLogoUrl) {
+        this(number, orderId, companyId, buyerId, leadId, currency, buyerName, buyerPhone, deliveryMethod,
+                deliveryAddress, longitude, latitude, paymentMethod, paymentStatus, customerId, companyName,
+                contractNumber, paymentDueDate, attachmentId, totalAmount, issuedAt, items, vatMode, vatRate,
+                deliveryPriceMode, deliveryAmount, deliveryVatMode, deliveryVatRate, vehicleNumber, subtotalAmount,
+                discountTotalAmount, vatAmount, deliveryVatAmount, amountWithoutVat, sellerStir, buyerStir,
+                buyerCompanyId, sellerLogoUrl, null, null, null, null, null);
+    }
+
+    public List<String> attachmentIds() {
+        if (attachmentIds != null) {
+            return attachmentIds;
+        }
+        return attachmentId == null ? List.of() : List.of(attachmentId);
+    }
+
+    public BigDecimal paidAmount() {
+        if (paidAmount != null) {
+            return paidAmount;
+        }
+        return paymentMethod == SaleRequest.PaymentMethod.CREDIT ? BigDecimal.ZERO : totalAmount;
+    }
+
+    public BigDecimal remainingAmount() {
+        return totalAmount.subtract(paidAmount()).max(BigDecimal.ZERO);
+    }
 
     @JsonProperty(value = "orderNumber", access = JsonProperty.Access.READ_ONLY)
     public String orderNumber() {

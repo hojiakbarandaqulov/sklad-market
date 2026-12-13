@@ -5,8 +5,10 @@ import org.example.dto.AttachInfoDto;
 import org.example.entity.Attach;
 import org.example.enums.AppLanguage;
 import org.springframework.web.multipart.MultipartFile;
+import java.util.List;
 
 public interface AttachService {
+    List<AttachDto> uploadFiles(List<MultipartFile> files, AppLanguage language);
 
 
     AttachDto uploadFile(MultipartFile file, AppLanguage language);

@@ -102,6 +102,19 @@ public class CompanyEmbeddingRepository {
                 vector, candidateLimit);
     }
 
+    /** The IDs come only from matching live public listings, never from model arguments. */
+    public List<CompanySearchHit> verifiedOwners(Collection<Long> ids, int limit) {
+        if (ids.isEmpty()) return List.of();
+        String placeholders = String.join(",", ids.stream().map(id -> "?").toList());
+        List<Object> args = new ArrayList<>(ids);
+        args.add(Math.max(1, Math.min(limit, 30)));
+        return jdbc.query("SELECT company_id, slug, name, logo_url, verification_status, category_ids, region_ids, "
+                        + "product_count, min_price, max_price, 1.0 AS score FROM company_embedding "
+                        + "WHERE verification_status = 'VERIFIED' AND product_count > 0 AND company_id IN ("
+                        + placeholders + ") ORDER BY product_count DESC, company_id LIMIT ?",
+                CompanyEmbeddingRepository::mapHit, args.toArray());
+    }
+
     /** Best-effort local logo lookup for a single detail card. */
     public Optional<String> findLogoUrlBySlug(String slug) {
         if (slug == null || slug.isBlank()) return Optional.empty();

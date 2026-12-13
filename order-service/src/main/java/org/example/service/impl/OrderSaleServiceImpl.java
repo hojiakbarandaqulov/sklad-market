@@ -233,6 +233,11 @@ public class OrderSaleServiceImpl implements OrderSaleService {
         }
         Instant completedAt = clock.instant();
         order.setTotalAmount(invoice.totalAmount());
+        order.setCustomerId(invoice.customerId());
+        order.setPaymentMethod(invoice.paymentMethod());
+        order.setBuyerName(invoice.buyerName());
+        order.setBuyerPhone(invoice.buyerPhone());
+        order.setDeliveryMethod(invoice.deliveryMethod());
         order.setReservationId(reservationId);
         order.setStatus(OrderStatus.SHIPPED);
         order.setShippedAt(completedAt);
@@ -331,16 +336,25 @@ public class OrderSaleServiceImpl implements OrderSaleService {
     }
 
     private void validateSaleAttachment(SaleRequest request, String auth, AppLanguage language) {
-        if (!blank(request.attachmentId())) {
+        List<String> receiptIds = request.receiptIds();
+        if (receiptIds.size() > 5) {
+            throw new AppBadException(messageService.getMessage("sale.attachments.invalid", language));
+        }
+        long totalSize = 0;
+        for (String receiptId : receiptIds) {
             SaleFileClient.Info info;
             try {
-                info = files.info(request.attachmentId(), auth);
+                info = files.info(receiptId, auth);
             } catch (FeignException ex) {
                 throw unavailable("file.sale-info", ex, language);
             }
-            if (info == null || !request.attachmentId().equals(info.id()) || info.size() == null || info.size() > 2097152
+            if (info == null || !receiptId.equals(info.id()) || info.size() == null || info.size() <= 0
                     || !Set.of("application/pdf", "image/jpeg", "image/png", "image/webp").contains(Objects.toString(info.mimeType(), ""))) {
                 throw new AppBadException(messageService.getMessage("sale.attachment.invalid", language));
+            }
+            totalSize += info.size();
+            if (totalSize > 3 * 1024 * 1024) {
+                throw new AppBadException(messageService.getMessage("sale.attachments.invalid", language));
             }
         }
     }
@@ -423,7 +437,8 @@ public class OrderSaleServiceImpl implements OrderSaleService {
     private InvoiceResponse toInvoiceResponse(Order order, SaleRequest request,
             SaleCustomerClient.Customer customer, List<InvoiceResponse.Item> snapshots,
             InvoiceTotals totals, AppLanguage language) {
-        InvoicePayment payment = invoicePayment(request, customer);
+        BigDecimal paidAmount = calculatePaidAmount(request, totals.totalAmount(), language);
+        InvoicePayment payment = invoicePayment(request, customer, paidAmount, totals.totalAmount());
         InvoiceDelivery delivery = invoiceDelivery(order, request);
         BuyerTax buyerTax = buyerTax(order, request, customer, language);
         CompanyClient.Summary seller = companySummary(order.getCompanyId());
@@ -459,7 +474,7 @@ public class OrderSaleServiceImpl implements OrderSaleService {
                 sellerName,
                 payment.contractNumber(),
                 payment.dueDate(),
-                request.attachmentId(),
+                request.receiptIds().isEmpty() ? null : request.receiptIds().getFirst(),
                 totals.totalAmount(),
                 clock.instant(),
                 snapshots,
@@ -478,7 +493,12 @@ public class OrderSaleServiceImpl implements OrderSaleService {
                 sellerStir,
                 buyerTax.stir(),
                 buyerTax.companyId(),
-                seller == null ? null : OrderRequestUtils.normalizeText(seller.logoPath())
+                seller == null ? null : OrderRequestUtils.normalizeText(seller.logoPath()),
+                request.receiptIds(),
+                request.prepaymentType(),
+                request.prepaymentValue(),
+                paidAmount,
+                totals.totalAmount().subtract(paidAmount)
             );
     }
 
@@ -497,7 +517,39 @@ public class OrderSaleServiceImpl implements OrderSaleService {
         }
     }
 
-    private InvoicePayment invoicePayment(SaleRequest request, SaleCustomerClient.Customer customer) {
+    private BigDecimal calculatePaidAmount(SaleRequest request, BigDecimal totalAmount, AppLanguage language) {
+        BigDecimal value = request.prepaymentValue();
+        if (value == null) {
+            value = BigDecimal.ZERO;
+        }
+        if (value.signum() < 0 || (value.signum() > 0 && request.prepaymentType() == null)) {
+            throw new AppBadException(messageService.getMessage("sale.prepayment.invalid", language));
+        }
+        if (request.paymentMethod() != SaleRequest.PaymentMethod.CREDIT) {
+            if (value.signum() > 0) {
+                throw new AppBadException(messageService.getMessage("sale.prepayment.invalid", language));
+            }
+            return totalAmount;
+        }
+        BigDecimal paidAmount = value;
+        if (request.prepaymentType() == SaleRequest.PrepaymentType.PERCENT) {
+            if (value.compareTo(new BigDecimal("100")) > 0) {
+                throw new AppBadException(messageService.getMessage("sale.prepayment.invalid", language));
+            }
+            paidAmount = totalAmount.multiply(value).movePointLeft(2)
+                    .setScale(Math.max(3, totalAmount.scale()), java.math.RoundingMode.HALF_UP);
+        }
+        if (paidAmount.compareTo(totalAmount) > 0) {
+            throw new AppBadException(messageService.getMessage("sale.prepayment.invalid", language));
+        }
+        if (value.signum() > 0 && request.receiptIds().isEmpty()) {
+            throw new AppBadException(messageService.getMessage("sale.prepayment.receipt.required", language));
+        }
+        return paidAmount;
+    }
+
+    private InvoicePayment invoicePayment(SaleRequest request, SaleCustomerClient.Customer customer,
+                                          BigDecimal paidAmount, BigDecimal totalAmount) {
         LocalDate due = null;
         if (request.paymentMethod() == SaleRequest.PaymentMethod.CREDIT) {
             due = request.paymentDueDate();
@@ -508,6 +560,11 @@ public class OrderSaleServiceImpl implements OrderSaleService {
         String paymentStatus = "DECLARED_PAID";
         if (request.paymentMethod() == SaleRequest.PaymentMethod.CREDIT) {
             paymentStatus = "UNPAID";
+            if (paidAmount.compareTo(totalAmount) == 0) {
+                paymentStatus = "PAID";
+            } else if (paidAmount.signum() > 0) {
+                paymentStatus = "PARTIALLY_PAID";
+            }
         }
         Long customerId = null;
         String contractNumber = null;
@@ -715,7 +772,10 @@ public class OrderSaleServiceImpl implements OrderSaleService {
                 request.vatMode(), normalizeDecimal(request.vatRate()), request.deliveryPriceMode(),
                 normalizeDecimal(request.deliveryAmount()), request.deliveryVatMode(),
                 normalizeDecimal(request.deliveryVatRate()), OrderRequestUtils.normalizeText(request.vehicleNumber()), canonicalBuyer(request.buyerIdentity()),
-                request.paymentDueDate());
+                request.paymentDueDate(),
+                request.attachmentIds(),
+                request.prepaymentType(),
+                normalizeDecimal(request.prepaymentValue()));
         String payload = write(canonical);
         if (legacyType != null && canonical.buyerIdentity() != null) {
             com.fasterxml.jackson.databind.node.ObjectNode root = json.valueToTree(canonical);

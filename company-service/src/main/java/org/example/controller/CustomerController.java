@@ -26,6 +26,14 @@ import org.springframework.web.multipart.MultipartFile;
 public class CustomerController {
     private final CustomerService service;
 
+    @GetMapping("/{id}/details")
+    @Operation(summary = "Mijoz shartnomasi, sotuvlari, to'lovlari va qarz qoldig'i")
+    public ApiResponse<CustomerDetailsResponse> details(
+            @PathVariable @Positive Long id,
+            @RequestHeader(value = "Accept-Language", defaultValue = "UZ") AppLanguage language) {
+        return ApiResponse.successResponse(service.details(id, language));
+    }
+
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Mijoz yaratish", description = "companyId, name va contractNumber majburiy. phone, paymentTermDays va file ixtiyoriy. Fayl 2 MB gacha.")

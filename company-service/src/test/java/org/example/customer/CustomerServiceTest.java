@@ -43,6 +43,40 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class CustomerServiceTest {
+    @Test
+    void contractCanBeOpenedInlineAfterCheckingOwnership() {
+        customer.setContractAttachId("contract.pdf");
+        customer.setContractFileName("contract.pdf");
+        customer.setContractContentType("application/pdf");
+        when(files.open("contract.pdf")).thenReturn(
+                org.springframework.http.ResponseEntity.ok("%PDF-1.7".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+
+        var result = service.downloadContract(101L, AppLanguage.UZ);
+
+        assertTrue(result.getHeaders().getContentDisposition().isInline());
+        assertEquals("contract.pdf", result.getHeaders().getContentDisposition().getFilename());
+        assertEquals(org.springframework.http.MediaType.APPLICATION_PDF, result.getHeaders().getContentType());
+    }
+    @Test
+    void customerDetailsIncludeContractAndOnlyTheRequestedCustomerAccount() {
+        var account = new org.example.dto.orderInternal.CustomerAccountResponse(
+                7L, 101L, Map.of("UZS", new BigDecimal("10000")),
+                Map.of("UZS", new BigDecimal("3000")), Map.of("UZS", new BigDecimal("7000")),
+                LocalDate.of(2027, 1, 13), List.of());
+        when(orderClient.customerAccount(101L, 7L, "UZ", "Bearer test"))
+                .thenReturn(ApiResponse.successResponse(account));
+
+        var details = service.details(101L, AppLanguage.UZ);
+
+        assertEquals("SH-1", details.customer().contractNumber());
+        assertEquals(new BigDecimal("7000"), details.account().remainingByCurrency().get("UZS"));
+        var foreignAccount = new org.example.dto.orderInternal.CustomerAccountResponse(
+                8L, 101L, Map.of(), Map.of(), Map.of(), null, List.of());
+        when(orderClient.customerAccount(101L, 7L, "UZ", "Bearer test"))
+                .thenReturn(ApiResponse.successResponse(foreignAccount));
+        assertEquals(503, assertThrows(CustomerException.class,
+                () -> service.details(101L, AppLanguage.UZ)).getStatus());
+    }
     private final CustomerRepository customers = mock(CustomerRepository.class);
     private final CompanyRepository companies = mock(CompanyRepository.class);
     private final FileClient files = mock(FileClient.class);

@@ -10,5 +10,9 @@ import java.util.UUID;
  * {@code conversationId} lets draft-producing tools (Phase 4) persist an {@code action_draft} row
  * scoped to the turn's conversation.
  */
-public record ToolExecutionContext(UUID conversationId, String userSub, String bearerToken, Set<String> roles, String acceptLanguage) {
+public record ToolExecutionContext(UUID conversationId, String userSub, String bearerToken, Set<String> roles,
+                                   String acceptLanguage, boolean supplierRequest) {
+    public ToolExecutionContext(UUID conversationId, String userSub, String bearerToken, Set<String> roles, String acceptLanguage) {
+        this(conversationId, userSub, bearerToken, roles, acceptLanguage, false);
+    }
 }

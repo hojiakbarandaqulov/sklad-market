@@ -228,7 +228,7 @@ public class OrderServiceImpl implements OrderService {
             InvoiceResponse invoice = readInvoice(issuedInvoice.getPayload());
 
             if (invoice.paymentMethod() != SaleRequest.PaymentMethod.CREDIT
-                    || !"UNPAID".equals(invoice.paymentStatus())
+                    || invoice.remainingAmount().signum() <= 0
                     || invoice.customerId() == null) {
                 continue;
             }
@@ -243,7 +243,7 @@ public class OrderServiceImpl implements OrderService {
                 return customer;
             });
 
-            debt.getAmountByCurrency().merge(currency, invoice.totalAmount(), BigDecimal::add);
+            debt.getAmountByCurrency().merge(currency, invoice.remainingAmount(), BigDecimal::add);
             debt.setUnpaidInvoiceCount(debt.getUnpaidInvoiceCount() + 1);
 
             LocalDate dueDate = invoice.paymentDueDate();
@@ -254,6 +254,54 @@ public class OrderServiceImpl implements OrderService {
         }
 
         return new OrderCostumerDebitResponse(companyId, new ArrayList<>(debtsByCustomer.values()));
+    }
+
+    @Override
+    public CustomerAccountResponse customerAccount(Long companyId, Long customerId, AppLanguage language) {
+        requireActiveCompanyOwner(companyId, SpringSecurityUtil.getProfileId(), language);
+        Map<String, BigDecimal> sold = new TreeMap<>();
+        Map<String, BigDecimal> paid = new TreeMap<>();
+        Map<String, BigDecimal> remaining = new TreeMap<>();
+        List<CustomerAccountResponse.Sale> sales = new ArrayList<>();
+        LocalDate nearestDueDate = null;
+
+        for (OrderInvoice saved : orderInvoiceRepository.findIssuedByCompanyId(companyId)) {
+            InvoiceResponse invoice = readInvoice(saved.getPayload());
+            if (!customerId.equals(invoice.customerId())) {
+                continue;
+            }
+            if (invoice.paymentMethod() == SaleRequest.PaymentMethod.CREDIT) {
+                sold.merge(invoice.currency(), invoice.totalAmount(), BigDecimal::add);
+                paid.merge(invoice.currency(), invoice.paidAmount(), BigDecimal::add);
+                remaining.merge(invoice.currency(), invoice.remainingAmount(), BigDecimal::add);
+                LocalDate due = invoice.paymentDueDate();
+                if (invoice.remainingAmount().signum() > 0 && due != null
+                        && (nearestDueDate == null || due.isBefore(nearestDueDate))) {
+                    nearestDueDate = due;
+                }
+            }
+            List<CustomerAccountResponse.Product> products = invoice.items().stream()
+                    .map(item -> new CustomerAccountResponse.Product(
+                            item.productId(), item.productName(), item.quantity()))
+                    .toList();
+            sales.add(new CustomerAccountResponse.Sale(
+                    invoice.orderId(), invoice.orderNumber(), invoice.number(), invoice.currency(),
+                    invoice.issuedAt(), invoice.totalAmount(), invoice.paidAmount(), invoice.remainingAmount(),
+                    invoice.paymentDueDate(), invoice.paymentStatus(), invoice.attachmentIds(), products));
+        }
+        for (Order order : orderRepository.findByCompanyIdAndCustomerIdAndStatusIn(companyId, customerId,
+                List.of(OrderStatus.RESERVING, OrderStatus.RESERVED, OrderStatus.FINALIZING))) {
+            List<CustomerAccountResponse.Product> products = order.getItems().stream()
+                    .map(item -> new CustomerAccountResponse.Product(
+                            item.getProductId(), item.getProductName(), item.getQuantity()))
+                    .toList();
+            sales.add(new CustomerAccountResponse.Sale(order.getId(),
+                    OrderRequestUtils.orderNumber(order.getId(), order.getLeadId()), null, order.getCurrency(),
+                    order.getCreatedAt(), order.getTotalAmount(), null, null, null, "PENDING_SALE", List.of(), products));
+        }
+        sales.sort(Comparator.comparing(CustomerAccountResponse.Sale::issuedAt).reversed()
+                .thenComparing(CustomerAccountResponse.Sale::orderId, Comparator.reverseOrder()));
+        return new CustomerAccountResponse(companyId, customerId, sold, paid, remaining, nearestDueDate, sales);
     }
 
     private InvoiceResponse readInvoice(String payload) {

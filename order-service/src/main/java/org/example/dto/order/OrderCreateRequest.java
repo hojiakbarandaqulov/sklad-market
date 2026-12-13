@@ -45,6 +45,7 @@ public record OrderCreateRequest(
 
         // Ixtiyoriy: eski frontend so'rovlari ham ishlashda davom etadi.
         SaleRequest.PaymentMethod paymentMethod,
+        @Schema(description = "CREDIT tanlansa majburiy. Sotuvchining kompaniyasidagi shartnomali mijoz ID'si.")
         @Positive Long customerId,
         @Size(max = 120) String buyerName,
         @Size(max = 32) String buyerPhone,
