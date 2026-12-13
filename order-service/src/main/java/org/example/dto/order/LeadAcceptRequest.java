@@ -11,6 +11,12 @@ public record LeadAcceptRequest(
         @NotEmpty @Size(max=100) List<@NotNull @Valid Item> items,
         @Valid SaleTerms saleTerms
 ) {
+    public LeadAcceptRequest {
+        if (saleTerms != null) {
+            saleTerms = saleTerms.withoutVat();
+        }
+    }
+
     public LeadAcceptRequest(String idempotencyKey, boolean buyerAgreementConfirmed, List<Item> items) {
         this(idempotencyKey, buyerAgreementConfirmed, items, null);
     }

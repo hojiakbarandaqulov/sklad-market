@@ -9,6 +9,12 @@ public record LeadAcceptRequest(
         @NotEmpty @Size(max=100) List<@NotNull @Valid Item> items,
         @Valid SaleTerms saleTerms
 ) {
+    public LeadAcceptRequest {
+        if (saleTerms != null) {
+            saleTerms = saleTerms.withoutVat();
+        }
+    }
+
     public LeadAcceptRequest(String key, boolean confirmed, List<Item> items) {
         this(key, confirmed, items, null);
     }

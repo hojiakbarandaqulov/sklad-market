@@ -652,6 +652,28 @@ class OrderApiTest {
         verify(control, never()).complete(eq(id), any(), anyString());
     }
 
+    @Test
+    void oldReservationVatIsNotAppliedWhenSaleOmitsVat() throws Exception {
+        var savedTerms = json.readValue("""
+                {"deliveryMethod":"DELIVERY","buyerPhone":"+998901234567",
+                 "deliveryAddress":"Toshkent","vatMode":"EXCLUDED","vatRate":12,
+                 "deliveryPriceMode":"EXTRA","deliveryAmount":200000,
+                 "deliveryVatMode":"EXCLUDED","deliveryVatRate":12}
+                """, org.example.dto.order.SaleTerms.class);
+        String payload = salePayload("legacy-reservation-vat")
+                .replace(",\"deliveryMethod\":\"PICKUP\"", "");
+        var sale = json.readValue(payload, org.example.dto.order.SaleRequest.class);
+
+        var merged = org.example.mapper.SaleTermsMapper.merge(sale, new Order(), savedTerms);
+
+        assertThat(merged.vatMode()).isNull();
+        assertThat(merged.vatRate()).isNull();
+        assertThat(merged.deliveryVatMode()).isNull();
+        assertThat(merged.deliveryVatRate()).isNull();
+        assertThat(merged.deliveryAddress()).isEqualTo("Toshkent");
+        assertThat(merged.deliveryAmount()).isEqualByComparingTo("200000");
+    }
+
     @Test void reservedTermsSurviveReloadAndAreUsedBySaleAndInvoice() throws Exception {
         when(leadWorkflow.lead(91L,"Bearer seller")).thenReturn(new SellerWorkflowClient.LeadEnvelope(true,
                 new SellerWorkflowClient.Lead(91L,7L,42L,1L,"NEW","Buyer","123",null,"Note",
@@ -668,7 +690,9 @@ class OrderApiTest {
         long id = accepted.path("id").asLong();
         when(control.availability(id,1L,"UZ")).thenReturn(List.of(
                 new ControlClient.Availability(100L,new BigDecimal("2"),new BigDecimal("5"),new BigDecimal("7"))));
-        assertThat(accepted.path("totalAmount").decimalValue()).isEqualByComparingTo("228000.280");
+        assertThat(accepted.path("totalAmount").decimalValue()).isEqualByComparingTo("225000.250");
+        assertThat(accepted.path("saleTerms").path("vatMode").isNull()).isTrue();
+        assertThat(accepted.path("saleTerms").path("deliveryVatMode").isNull()).isTrue();
         assertThat(data(call(get(root(id)),"seller",200)).path("saleTerms")).isEqualTo(accepted.path("saleTerms"));
         assertThat(data(call(get(root(id)+"/checkout"),"seller",200)).path("order").path("saleTerms"))
                 .isEqualTo(accepted.path("saleTerms"));
@@ -677,6 +701,14 @@ class OrderApiTest {
         when(companies.summary(1L)).thenReturn(new CompanyClient.Summary(1L, "Seller", "123456789", "https://media.example.com/seller.png"));
         when(control.complete(eq(id),any(),anyString())).thenAnswer(c -> {remoteStates.put(id,"COMMITTED");return reservation(id);});
         String sale = salePayload("reserved-sale").replace(",\"deliveryMethod\":\"PICKUP\"", "");
+        var saleWithVat = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(sale);
+        saleWithVat.put("vatMode", "EXCLUDED");
+        saleWithVat.put("vatRate", 12);
+        saleWithVat.put("deliveryPriceMode", "EXTRA");
+        saleWithVat.put("deliveryAmount", 200000);
+        saleWithVat.put("deliveryVatMode", "INCLUDED");
+        saleWithVat.put("deliveryVatRate", 12);
+        sale = json.writeValueAsString(saleWithVat);
         var invoice = data(call(post(root(id)+"/complete-sale").content(sale),"seller",200));
         assertThat(invoice.path("totalAmount").decimalValue()).isEqualByComparingTo("216800");
         assertThat(invoice.path("sellerStir").asText()).isEqualTo("123456789");
@@ -719,7 +751,7 @@ class OrderApiTest {
                         List.of(new SellerWorkflowClient.Item(100L,BigDecimal.TEN,"Steel",BigDecimal.TEN)))));
         String request = """
                 {"idempotencyKey":"invalid-terms","items":[{"productId":100,"quantity":2}],
-                 "buyerAgreementConfirmed":true,"saleTerms":{"deliveryMethod":"PICKUP","vatMode":"EXCLUDED"}}
+                 "buyerAgreementConfirmed":true,"saleTerms":{"deliveryMethod":"DELIVERY"}}
                 """;
         call(post("/internal/orders/leads/92/accept").content(request),"seller",400);
         assertThat(orders.count()).isZero();

@@ -96,8 +96,6 @@ public final class SaleTermsMapper {
             if (priceMode == null && amount == null && shippingVat == null && shippingRate == null) {
                 priceMode = saved.deliveryPriceMode();
                 amount = saved.deliveryAmount();
-                shippingVat = saved.deliveryVatMode();
-                shippingRate = saved.deliveryVatRate();
             }
             if (vehicle == null) {
                 vehicle = saved.vehicleNumber();
@@ -105,10 +103,7 @@ public final class SaleTermsMapper {
         }
         SaleRequest.VatMode vatMode = request.vatMode();
         BigDecimal vatRate = request.vatRate();
-        if (vatMode == null && vatRate == null) {
-            vatMode = saved.vatMode();
-            vatRate = saved.vatRate();
-        }
+        // QQS faqat sotuv so'rovidan olinadi, eski rezerv shartlaridan ko'chirilmaydi.
         return new SaleRequest(
                 request.idempotencyKey(),
                 paymentMethod,

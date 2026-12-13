@@ -13,7 +13,7 @@ public record SaleTerms(
         BigDecimal longitude,
         BigDecimal latitude,
 
-        // Mahsulotlar QQS holati va stavkasi.
+        // QQS sotuvni yakunlashda tanlanadi. Maydonlar eski ma'lumotlarni o'qish uchun saqlanadi.
         SaleRequest.VatMode vatMode,
         @DecimalMin("0") @DecimalMax("100") @Digits(integer=3,fraction=2) BigDecimal vatRate,
 
@@ -26,4 +26,20 @@ public record SaleTerms(
         // Yetkazuvchi avtomobil raqami.
         @Size(max=32) String vehicleNumber
 ) {
+    public SaleTerms withoutVat() {
+        return new SaleTerms(
+                deliveryMethod,
+                buyerPhone,
+                deliveryAddress,
+                longitude,
+                latitude,
+                null,
+                null,
+                deliveryPriceMode,
+                deliveryAmount,
+                null,
+                null,
+                vehicleNumber
+        );
+    }
 }
