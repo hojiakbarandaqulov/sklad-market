@@ -9,10 +9,9 @@
     <option name="/Default/RiderDebugger/RiderRestoreDecompile/RestoreDecompileSetting/@EntryValue" value="false" type="bool" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="db21a683-eacb-49fd-afa4-a62f94ff9031" name="Changes" comment="Merge remote-tracking branch 'origin/feature/ai-warehouse'">
-      <change afterPath="$PROJECT_DIR$/order-service/src/main/java/org/example/dto/order/CustomerAccountResponse.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/ai-service/src/test/java/org/example/ai/warehouse/WarehouseToolsTest.java" beforeDir="false" afterPath="$PROJECT_DIR$/ai-service/src/test/java/org/example/ai/warehouse/WarehouseToolsTest.java" afterDir="false" />
+    <list default="true" id="db21a683-eacb-49fd-afa4-a62f94ff9031" name="Changes" comment="Merge remote-tracking branch 'origin/feature/ai-warehouse'&#10;&#10;Signed-off-by: Xojiakbar Andaqulov &lt;hojiakbarandaqulov5@gmail.com&gt;">
+      <change afterPath="$PROJECT_DIR$/company-service/src/main/java/org/example/dto/orderInternal/CustomerAccountResponse.java" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/company-service/src/test/java/org/example/service/CompanyProfileTest.java" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -1193,7 +1192,6 @@
     </option>
   </component>
   <component name="VcsManagerConfiguration">
-    <MESSAGE value="Merge remote-tracking branch 'origin/main'&#10;&#10;# Conflicts:&#10;#&#9;sklad-jobs/src/main/java/com/example/controller/VacancyController.java" />
     <MESSAGE value="Merge remote-tracking branch 'origin/main'" />
     <MESSAGE value="sklad jobs routes change" />
     <MESSAGE value="sklad jobs routes change&#10;&#10;Signed-off-by: User &lt;hojiakbarandaqulov5@gmail.com&gt;" />
@@ -1218,7 +1216,8 @@
     <MESSAGE value="company service bug fix&#10;&#10;Signed-off-by: Xojiakbar Andaqulov &lt;hojiakbarandaqulov5@gmail.com&gt;" />
     <MESSAGE value="Merge remote-tracking branch 'origin/main'&#10;&#10;# Conflicts:&#10;#&#9;company-service/src/main/resources/db/migration/V8__customer_tax_identity.sql" />
     <MESSAGE value="Merge remote-tracking branch 'origin/feature/ai-warehouse'" />
-    <option name="LAST_COMMIT_MESSAGE" value="Merge remote-tracking branch 'origin/feature/ai-warehouse'" />
+    <MESSAGE value="Merge remote-tracking branch 'origin/feature/ai-warehouse'&#10;&#10;Signed-off-by: Xojiakbar Andaqulov &lt;hojiakbarandaqulov5@gmail.com&gt;" />
+    <option name="LAST_COMMIT_MESSAGE" value="Merge remote-tracking branch 'origin/feature/ai-warehouse'&#10;&#10;Signed-off-by: Xojiakbar Andaqulov &lt;hojiakbarandaqulov5@gmail.com&gt;" />
   </component>
   <component name="VgoProject">
     <settings-migrated>true</settings-migrated>
