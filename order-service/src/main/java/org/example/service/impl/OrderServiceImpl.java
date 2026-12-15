@@ -10,6 +10,8 @@ import org.example.utils.SalePricing;
 import org.example.exp.AppNotFoundException;
 import org.example.exp.AppConflictException;
 import org.example.repository.OrderInvoiceRepository;
+import org.example.repository.OrderPaymentRepository;
+import org.example.utils.OrderPaymentTotals;
 import org.springframework.security.access.AccessDeniedException;
 
 import feign.FeignException;
@@ -77,6 +79,7 @@ public class OrderServiceImpl implements OrderService {
     private final SellerWorkflowClient leads;
     private final ObjectMapper objectMapper;
     private final SaleCustomerClient customers;
+    private final OrderPaymentRepository payments;
 
     public OrderServiceImpl(
             OrderRepository orderRepository, OrderInvoiceRepository orderInvoiceRepository,
@@ -88,11 +91,13 @@ public class OrderServiceImpl implements OrderService {
             OrderMapper orderMapper,
             ResourceBundleService messageService,
             SellerWorkflowClient leads,
-            @Value("${order.reservation-ttl}") Duration reservationDuration, ObjectMapper objectMapper, SaleCustomerClient customers
+            @Value("${order.reservation-ttl}") Duration reservationDuration, ObjectMapper objectMapper,
+            SaleCustomerClient customers, OrderPaymentRepository payments
     ) {
         this.orderInvoiceRepository = orderInvoiceRepository;
         this.objectMapper = objectMapper;
         this.customers = customers;
+        this.payments = payments;
         validateReservationDuration(reservationDuration);
 
         this.orderRepository = orderRepository;
@@ -223,9 +228,11 @@ public class OrderServiceImpl implements OrderService {
         requireActiveCompanyOwner(companyId, profileId, language);
         List<OrderInvoice> issuedInvoices = orderInvoiceRepository.findIssuedByCompanyId(companyId);
         Map<Long, Costumers> debtsByCustomer = new LinkedHashMap<>();
+        Map<Long, BigDecimal> additionalPayments = additionalPayments(companyId);
 
         for (OrderInvoice issuedInvoice : issuedInvoices) {
-            InvoiceResponse invoice = readInvoice(issuedInvoice.getPayload());
+            InvoiceResponse invoice = OrderPaymentTotals.apply(readInvoice(issuedInvoice.getPayload()),
+                    additionalPayments.getOrDefault(issuedInvoice.getOrderId(), BigDecimal.ZERO));
 
             if (invoice.paymentMethod() != SaleRequest.PaymentMethod.CREDIT
                     || invoice.remainingAmount().signum() <= 0
@@ -264,9 +271,11 @@ public class OrderServiceImpl implements OrderService {
         Map<String, BigDecimal> remaining = new TreeMap<>();
         List<CustomerAccountResponse.Sale> sales = new ArrayList<>();
         LocalDate nearestDueDate = null;
+        Map<Long, BigDecimal> additionalPayments = additionalPayments(companyId);
 
         for (OrderInvoice saved : orderInvoiceRepository.findIssuedByCompanyId(companyId)) {
-            InvoiceResponse invoice = readInvoice(saved.getPayload());
+            InvoiceResponse invoice = OrderPaymentTotals.apply(readInvoice(saved.getPayload()),
+                    additionalPayments.getOrDefault(saved.getOrderId(), BigDecimal.ZERO));
             if (!customerId.equals(invoice.customerId())) {
                 continue;
             }
@@ -302,6 +311,14 @@ public class OrderServiceImpl implements OrderService {
         sales.sort(Comparator.comparing(CustomerAccountResponse.Sale::issuedAt).reversed()
                 .thenComparing(CustomerAccountResponse.Sale::orderId, Comparator.reverseOrder()));
         return new CustomerAccountResponse(companyId, customerId, sold, paid, remaining, nearestDueDate, sales);
+    }
+
+    private Map<Long, BigDecimal> additionalPayments(Long companyId) {
+        Map<Long, BigDecimal> totals = new HashMap<>();
+        for (OrderPaymentRepository.PaymentTotal payment : payments.totalsByCompany(companyId)) {
+            totals.put(payment.getOrderId(), payment.getAmount());
+        }
+        return totals;
     }
 
     private InvoiceResponse readInvoice(String payload) {

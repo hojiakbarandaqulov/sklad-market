@@ -49,6 +49,7 @@ class OrderApiTest {
     Map<Long, String> remoteStates;
 
     @BeforeEach void setup() {
+        jdbc.update("DELETE FROM order_payments");
         jdbc.update("DELETE FROM order_invoices");
         orders.deleteAll(); remoteStates = new ConcurrentHashMap<>();
         when(clock.instant()).thenReturn(now);
@@ -590,6 +591,151 @@ class OrderApiTest {
 
         assertThat(invoice.path("paidAmount").decimalValue()).isEqualByComparingTo("0.000001");
         assertThat(invoice.path("remainingAmount").decimalValue()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void invoiceShowsTwentyPercentPrepaymentAfterDiscountVatAndDelivery() throws Exception {
+        long orderId = create("twenty-percent-invoice", "100");
+        when(saleCustomers.get(5L, "Bearer seller")).thenReturn(new SaleCustomerClient.Envelope(true,
+                new SaleCustomerClient.Customer(5L, 1L, "Buyer", "123", "CONTRACT-1", 30)));
+        when(saleFiles.info("receipt.pdf", "Bearer seller"))
+                .thenReturn(new SaleFileClient.Info("receipt.pdf", 100L, "application/pdf"));
+        when(control.complete(eq(orderId), any(), anyString())).thenAnswer(call -> {
+            remoteStates.put(orderId, "COMMITTED");
+            return reservation(orderId);
+        });
+        var request = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(salePayload("twenty-percent-sale"));
+        request.put("paymentMethod", "CREDIT");
+        request.put("customerId", 5);
+        request.put("prepaymentType", "PERCENT");
+        request.put("prepaymentValue", 20);
+        request.putArray("attachmentIds").add("receipt.pdf");
+        request.put("deliveryMethod", "DELIVERY");
+        request.put("buyerPhone", "+998901234567");
+        request.put("deliveryAddress", "Toshkent");
+        request.put("deliveryPriceMode", "EXTRA");
+        request.put("deliveryAmount", 30000);
+        request.put("vatMode", "INCLUDED");
+        request.put("vatRate", 12);
+        var item = (com.fasterxml.jackson.databind.node.ObjectNode) request.path("items").get(0);
+        item.put("quantity", 100);
+        item.put("unitPrice", 1000);
+        item.put("discountPercent", 5);
+
+        var invoice = data(call(post(root(orderId) + "/complete-sale")
+                .content(json.writeValueAsString(request)), "seller", 200));
+
+        assertThat(invoice.path("totalAmount").decimalValue()).isEqualByComparingTo("125000");
+        assertThat(invoice.path("paidAmount").decimalValue()).isEqualByComparingTo("25000");
+        assertThat(invoice.path("remainingAmount").decimalValue()).isEqualByComparingTo("100000");
+        assertThat(invoice.path("paymentStatus").asText()).isEqualTo("PARTIALLY_PAID");
+        var history = data(call(get(root(orderId) + "/payments"), "seller", 200));
+        assertThat(history.path("payments").get(0).path("amount").decimalValue()).isEqualByComparingTo("25000");
+    }
+
+    @Test
+    void laterPaymentsUpdateHistoryInvoiceAndCustomerDebtWithoutDuplicates() throws Exception {
+        long orderId = creditInvoiceWithPrepayment();
+        String path = root(orderId) + "/payments";
+        var before = data(call(get(path), "seller", 200));
+        assertThat(before.path("paidAmount").decimalValue()).isEqualByComparingTo("3000");
+        assertThat(before.path("payments").get(0).path("type").asText()).isEqualTo("PREPAYMENT");
+        String payment = paymentPayload("later-one", "5000");
+
+        var partial = data(call(post(path).content(payment), "seller", 200));
+
+        assertThat(partial.path("paidAmount").decimalValue()).isEqualByComparingTo("8000");
+        assertThat(partial.path("remainingAmount").decimalValue()).isEqualByComparingTo("7000");
+        assertThat(partial.path("payments").size()).isEqualTo(2);
+        call(post(path).content(payment), "seller", 200);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM order_payments", Long.class)).isEqualTo(1L);
+        var account = data(call(get("/internal/orders/customers/5/account").param("companyId", "1"), "seller", 200));
+        assertThat(account.path("paidByCurrency").path("UZS").decimalValue()).isEqualByComparingTo("8000");
+        assertThat(account.path("remainingByCurrency").path("UZS").decimalValue()).isEqualByComparingTo("7000");
+        var closed = data(call(post(path).content(paymentPayload("later-two", "7000")), "seller", 200));
+        assertThat(closed.path("paymentStatus").asText()).isEqualTo("PAID");
+        assertThat(closed.path("remainingAmount").decimalValue()).isEqualByComparingTo("0");
+        assertThat(closed.path("payments").size()).isEqualTo(3);
+        assertThat(data(call(get(root(orderId) + "/invoice"), "buyer", 200)).path("paidAmount").decimalValue())
+                .isEqualByComparingTo("15000");
+        var debts = data(call(get("/internal/orders/customer-debts").param("companyId", "1"), "seller", 200));
+        assertThat(debts.path("costumers").size()).isZero();
+        call(post(path).content(payment), "seller", 200);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM order_payments", Long.class)).isEqualTo(2L);
+    }
+
+    @Test
+    void paymentValidationRejectsOverpaymentChangedRetriesAndForeignSellers() throws Exception {
+        long orderId = creditInvoiceWithPrepayment();
+        String path = root(orderId) + "/payments";
+        call(post(path).content(paymentPayload("invalid", "12001")), "seller", 409);
+        call(post(path).content(paymentPayload("invalid", "0")), "seller", 400);
+        call(post(path).content(paymentPayload("invalid", "100").replace("CASH", "CREDIT")), "seller", 400);
+        call(post(path).content(paymentPayload("invalid", "100").replace("[\"receipt.pdf\"]", "[]")), "seller", 400);
+        call(post(path).content(paymentPayload("invalid", "100")), "stranger", 403);
+        call(post(path).content(paymentPayload("invalid", "100")), "buyer", 403);
+        call(get(path), "other", 403);
+        call(post(path).content(paymentPayload("valid-key", "100")), "seller", 200);
+        call(post(path).content(paymentPayload("valid-key", "200")), "seller", 409);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM order_payments", Long.class)).isEqualTo(1L);
+        when(saleFiles.info("receipt.pdf", "Bearer seller"))
+                .thenReturn(new SaleFileClient.Info("receipt.pdf", 2097153L, "application/pdf"));
+        call(post(path).content(paymentPayload("oversized", "100")), "seller", 400);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM order_payments", Long.class)).isEqualTo(1L);
+    }
+
+    @Test
+    void concurrentPaymentsCannotOverpayTheSameOrder() throws Exception {
+        long orderId = creditInvoiceWithPrepayment();
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            CountDownLatch start = new CountDownLatch(1);
+            Callable<Integer> first = () -> {
+                start.await();
+                return mvc.perform(post(root(orderId) + "/payments").header("Authorization", "Bearer seller")
+                        .contentType("application/json").content(paymentPayload("race-one", "8000")))
+                        .andReturn().getResponse().getStatus();
+            };
+            Callable<Integer> second = () -> {
+                start.await();
+                return mvc.perform(post(root(orderId) + "/payments").header("Authorization", "Bearer seller")
+                        .contentType("application/json").content(paymentPayload("race-two", "8000")))
+                        .andReturn().getResponse().getStatus();
+            };
+            Future<Integer> a = pool.submit(first);
+            Future<Integer> b = pool.submit(second);
+            start.countDown();
+            assertThat(List.of(a.get(20, TimeUnit.SECONDS), b.get(20, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(200, 409);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM order_payments", Long.class)).isEqualTo(1L);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private long creditInvoiceWithPrepayment() throws Exception {
+        long orderId = create("payment-history-order", "2");
+        when(saleCustomers.get(5L, "Bearer seller")).thenReturn(new SaleCustomerClient.Envelope(true,
+                new SaleCustomerClient.Customer(5L, 1L, "Buyer", "123", "CONTRACT-1", 30)));
+        when(saleFiles.info("receipt.pdf", "Bearer seller"))
+                .thenReturn(new SaleFileClient.Info("receipt.pdf", 100L, "application/pdf"));
+        when(control.complete(eq(orderId), any(), anyString())).thenAnswer(call -> {
+            remoteStates.put(orderId, "COMMITTED");
+            return reservation(orderId);
+        });
+        var request = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(salePayload("sale-with-history"));
+        request.put("paymentMethod", "CREDIT");
+        request.put("customerId", 5);
+        request.put("prepaymentType", "AMOUNT");
+        request.put("prepaymentValue", 3000);
+        request.putArray("attachmentIds").add("receipt.pdf");
+        call(post(root(orderId) + "/complete-sale").content(json.writeValueAsString(request)), "seller", 200);
+        return orderId;
+    }
+
+    private String paymentPayload(String key, String amount) {
+        return "{\"idempotencyKey\":\"" + key + "\",\"amount\":" + amount
+                + ",\"paymentMethod\":\"CASH\",\"attachmentIds\":[\"receipt.pdf\"]}";
     }
 
     @Test void contractCreditStoresDueDateAndDefiniteStockFailureAllowsANewAttempt() throws Exception {

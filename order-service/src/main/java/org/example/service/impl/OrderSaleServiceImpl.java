@@ -23,6 +23,7 @@ import org.example.exp.OrderException;
 import org.example.repository.*;
 import org.example.utils.SpringSecurityUtil;
 import org.example.utils.OrderRequestUtils;
+import org.example.utils.OrderPaymentTotals;
 import org.springframework.stereotype.Service;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -51,10 +52,12 @@ public class OrderSaleServiceImpl implements OrderSaleService {
     private final Clock clock;
     private final TransactionTemplate tx;
     private final ResourceBundleService messageService;
+    private final OrderPaymentRepository payments;
 
     public OrderSaleServiceImpl(OrderRepository orders, OrderInvoiceRepository invoices, OrderService orderService,
                             CompanyClient companies, SaleCustomerClient customers, SellerWorkflowClient leads, SaleFileClient files,
-                            ControlClient control, ObjectMapper json, Clock clock, PlatformTransactionManager transactions, ResourceBundleService messageService) {
+                            ControlClient control, ObjectMapper json, Clock clock, PlatformTransactionManager transactions,
+                            ResourceBundleService messageService, OrderPaymentRepository payments) {
         this.orders = orders;
         this.invoices = invoices;
         this.orderService = orderService;
@@ -66,6 +69,7 @@ public class OrderSaleServiceImpl implements OrderSaleService {
         this.json = json;
         this.clock = clock;
         this.messageService = messageService;
+        this.payments = payments;
         this.tx = new TransactionTemplate(transactions);
     }
 
@@ -165,9 +169,97 @@ public class OrderSaleServiceImpl implements OrderSaleService {
                 .orElseThrow(() -> new AppNotFoundException(messageService.getMessage("sale.invoice.missing", language)));
         InvoiceResponse response = read(invoice.getPayload());
         if (response.companyName() == null || response.companyName().isBlank()) {
-            return response.withCompanyName(companyName(response.companyId()));
+            response = response.withCompanyName(companyName(response.companyId()));
         }
-        return response;
+        return OrderPaymentTotals.apply(response, payments.sumByOrderId(id));
+    }
+
+    @Override
+    public OrderPaymentsResponse payments(Long orderId, AppLanguage language) {
+        authorized(orderId, false, language);
+        return tx.execute(transaction -> {
+            lock(orderId, language);
+            return paymentHistory(issuedInvoice(orderId, language));
+        });
+    }
+
+    @Override
+    public OrderPaymentsResponse addPayment(Long orderId, OrderPaymentRequest request,
+                                            String authorization, AppLanguage language) {
+        authorized(orderId, true, language);
+        List<String> receipts = request.attachmentIds().stream().map(String::strip).distinct().sorted().toList();
+        String receiptPayload = write(receipts);
+        return tx.execute(transaction -> {
+            Order order = lock(orderId, language);
+            InvoiceResponse invoice = issuedInvoice(orderId, language);
+            OrderPayment previous = payments.findByOrderIdAndIdempotencyKey(
+                    orderId, request.idempotencyKey().strip()).orElse(null);
+            if (previous != null) {
+                if (previous.getAmount().compareTo(request.amount()) != 0
+                        || previous.getPaymentMethod() != request.paymentMethod()
+                        || !previous.getAttachmentIds().equals(receiptPayload)) {
+                    throw new AppConflictException(messageService.getMessage("order.idempotency.conflict", language));
+                }
+                return paymentHistory(invoice);
+            }
+            if (order.getStatus() != OrderStatus.SHIPPED
+                    || invoice.paymentMethod() != SaleRequest.PaymentMethod.CREDIT || invoice.customerId() == null) {
+                throw new AppConflictException(messageService.getMessage("payment.state.invalid", language));
+            }
+            if (request.paymentMethod() == SaleRequest.PaymentMethod.CREDIT) {
+                throw new AppBadException(messageService.getMessage("payment.method.invalid", language));
+            }
+            InvoiceResponse current = OrderPaymentTotals.apply(invoice, payments.sumByOrderId(orderId));
+            if (request.amount().compareTo(current.remainingAmount()) > 0) {
+                throw new AppConflictException(messageService.getMessage("payment.amount.exceeds", language));
+            }
+            validateReceiptFiles(receipts, authorization, language, true);
+            OrderPayment payment = new OrderPayment();
+            payment.setOrderId(orderId);
+            payment.setIdempotencyKey(request.idempotencyKey().strip());
+            payment.setAmount(request.amount());
+            payment.setPaymentMethod(request.paymentMethod());
+            payment.setAttachmentIds(receiptPayload);
+            payment.setCreatedBy(SpringSecurityUtil.getProfileId());
+            payment.setCreatedAt(clock.instant());
+            payments.saveAndFlush(payment);
+            order.setUpdatedAt(clock.instant());
+            return paymentHistory(invoice);
+        });
+    }
+
+    private InvoiceResponse issuedInvoice(Long orderId, AppLanguage language) {
+        OrderInvoice invoice = invoices.findById(orderId).filter(saved -> "ISSUED".equals(saved.getStatus()))
+                .orElseThrow(() -> new AppNotFoundException(messageService.getMessage("sale.invoice.missing", language)));
+        return read(invoice.getPayload());
+    }
+
+    private OrderPaymentsResponse paymentHistory(InvoiceResponse invoice) {
+        List<OrderPaymentsResponse.Payment> history = new ArrayList<>();
+        if (invoice.paidAmount().signum() > 0) {
+            boolean credit = invoice.paymentMethod() == SaleRequest.PaymentMethod.CREDIT;
+            history.add(new OrderPaymentsResponse.Payment(null, credit ? "PREPAYMENT" : "SALE",
+                    invoice.paidAmount(), credit ? null : invoice.paymentMethod(),
+                    invoice.issuedAt(), invoice.attachmentIds()));
+        }
+        BigDecimal additionalPaid = BigDecimal.ZERO;
+        for (OrderPayment payment : payments.findByOrderIdOrderByCreatedAtAscIdAsc(invoice.orderId())) {
+            List<String> receipts;
+            try {
+                receipts = json.readValue(payment.getAttachmentIds(),
+                        json.getTypeFactory().constructCollectionType(List.class, String.class));
+            } catch (JsonProcessingException failure) {
+                throw new IllegalStateException("Invalid payment receipt history", failure);
+            }
+            history.add(new OrderPaymentsResponse.Payment(payment.getId(), "PAYMENT", payment.getAmount(),
+                    payment.getPaymentMethod(), payment.getCreatedAt(), receipts));
+            additionalPaid = additionalPaid.add(payment.getAmount());
+        }
+        InvoiceResponse current = OrderPaymentTotals.apply(invoice, additionalPaid);
+        return new OrderPaymentsResponse(invoice.orderId(), invoice.orderNumber(), invoice.number(),
+                invoice.currency(), invoice.customerId(), invoice.buyerName(), invoice.contractNumber(),
+                invoice.paymentDueDate(), invoice.totalAmount(), current.paidAmount(), current.remainingAmount(),
+                current.paymentStatus(), history);
     }
 
     // Invoked on the caller's retry and by the recovery job. No caller identity is
@@ -336,7 +428,11 @@ public class OrderSaleServiceImpl implements OrderSaleService {
     }
 
     private void validateSaleAttachment(SaleRequest request, String auth, AppLanguage language) {
-        List<String> receiptIds = request.receiptIds();
+        validateReceiptFiles(request.receiptIds(), auth, language, false);
+    }
+
+    private void validateReceiptFiles(List<String> receiptIds, String auth, AppLanguage language,
+                                      boolean limitIndividualFiles) {
         if (receiptIds.size() > 5) {
             throw new AppBadException(messageService.getMessage("sale.attachments.invalid", language));
         }
@@ -353,6 +449,9 @@ public class OrderSaleServiceImpl implements OrderSaleService {
                 throw new AppBadException(messageService.getMessage("sale.attachment.invalid", language));
             }
             totalSize += info.size();
+            if (limitIndividualFiles && info.size() > 2 * 1024 * 1024) {
+                throw new AppBadException(messageService.getMessage("payment.receipt.size", language));
+            }
             if (totalSize > 3 * 1024 * 1024) {
                 throw new AppBadException(messageService.getMessage("sale.attachments.invalid", language));
             }

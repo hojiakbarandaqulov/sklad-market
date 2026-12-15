@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+    <changeSet id="006-order-payments" author="sklad">
+        <createTable tableName="order_payments">
+            <column name="id" type="BIGINT" autoIncrement="true"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="order_id" type="BIGINT"><constraints nullable="false"/></column>
+            <column name="idempotency_key" type="VARCHAR(128)"><constraints nullable="false"/></column>
+            <column name="amount" type="DECIMAL(38,6)"><constraints nullable="false"/></column>
+            <column name="payment_method" type="VARCHAR(20)"><constraints nullable="false"/></column>
+            <column name="attachment_ids" type="VARCHAR(2000)"><constraints nullable="false"/></column>
+            <column name="created_by" type="BIGINT"><constraints nullable="false"/></column>
+            <column name="created_at" type="TIMESTAMP WITH TIME ZONE"><constraints nullable="false"/></column>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="order_payments" baseColumnNames="order_id"
+                                 referencedTableName="market_orders" referencedColumnNames="id"
+                                 constraintName="fk_order_payment_order"/>
+        <addUniqueConstraint tableName="order_payments" columnNames="order_id,idempotency_key"
+                             constraintName="uk_order_payment_key"/>
+        <createIndex tableName="order_payments" indexName="idx_order_payment_history">
+            <column name="order_id"/><column name="created_at"/><column name="id"/>
+        </createIndex>
+        <rollback><dropTable tableName="order_payments"/></rollback>
+    </changeSet>
+</databaseChangeLog>

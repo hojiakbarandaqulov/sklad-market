@@ -16,6 +16,22 @@ import org.springframework.web.bind.annotation.*;
 public class OrderSaleController {
     private final OrderSaleService service;
 
+    @GetMapping("/{id}/payments")
+    @PreAuthorize("hasAnyRole('BUYER','SELLER')")
+    public ApiResponse<OrderPaymentsResponse> payments(@PathVariable Long id,
+            @RequestHeader(value = "Accept-Language", defaultValue = "UZ") AppLanguage language) {
+        return ApiResponse.successResponse(service.payments(id, language));
+    }
+
+    @PostMapping("/{id}/payments")
+    @PreAuthorize("hasRole('SELLER')")
+    public ApiResponse<OrderPaymentsResponse> addPayment(@PathVariable Long id,
+            @Valid @RequestBody OrderPaymentRequest request,
+            @RequestHeader("Authorization") String authorization,
+            @RequestHeader(value = "Accept-Language", defaultValue = "UZ") AppLanguage language) {
+        return ApiResponse.successResponse(service.addPayment(id, request, authorization, language));
+    }
+
     @GetMapping("/{id}/checkout")
     @PreAuthorize("hasRole('SELLER')")
     public ApiResponse<CheckoutResponse> checkout(@PathVariable Long id, @RequestParam(required = false) Long customerId,

@@ -31,7 +31,7 @@ public record InvoiceResponse(
 
         // To‘lov, mijoz va shartnoma.
         SaleRequest.PaymentMethod paymentMethod,
-        String paymentStatus,
+        @lombok.With String paymentStatus,
         Long customerId,
         @lombok.With String companyName,
         String contractNumber,
@@ -75,7 +75,7 @@ public record InvoiceResponse(
         List<String> attachmentIds,
         SaleRequest.PrepaymentType prepaymentType,
         BigDecimal prepaymentValue,
-        BigDecimal paidAmount,
+        @lombok.With BigDecimal paidAmount,
         BigDecimal remainingAmount
 ) {
     public InvoiceResponse(String number, Long orderId, Long companyId, Long buyerId, Long leadId,
