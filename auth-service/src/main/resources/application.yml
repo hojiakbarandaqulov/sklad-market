@@ -16,8 +16,8 @@ spring:
   mail:
     host: ${MAIL_HOST:smtp.mail.ru}
     port: ${MAIL_PORT:587}
-    username: ${MAIL_USERNAME:xandaqulov@mail.ru}
-    password: ${MAIL_PASSWORD:6uTQvoY6HldZxhFLVYoW}
+    username: ${MAIL_USERNAME:sklad_market@inbox.ru}
+    password: ${MAIL_PASSWORD:o7Q0txXSfVHyJAhrtpPg}
     protocol: ${MAIL_PROTOCOL:smtp}
 
     properties:
