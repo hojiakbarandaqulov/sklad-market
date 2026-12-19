@@ -23,7 +23,7 @@ AI_DB_PASSWORD=REPLACE_WITH_STRONG_PASSWORD
 # --- Gemini (server-side only; never in any frontend build) ---
 GEMINI_API_KEY=REPLACE_ME                    # REQUIRED before Phase 1 chat works; not required for Phase 0
 AI_CHAT_MODEL=gemini-3.5-flash-lite
-AI_CHAT_MODEL_ADVANCED=gemini-3.8-flash
+AI_CHAT_MODEL_ADVANCED=gemini-helium
 AI_EMBEDDING_MODEL=gemini-embedding-001
 AI_EMBEDDING_DIM=768
 
