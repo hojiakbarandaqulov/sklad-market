@@ -49,8 +49,8 @@ ai:
     cleanup-cron: ${AI_HISTORY_CLEANUP_CRON:0 43 * * * *}
   gemini:
     api-key: ${GEMINI_API_KEY:}
-    chat-model: ${AI_CHAT_MODEL:gemini-3.6-flash}
-    chat-model-advanced: ${AI_CHAT_MODEL_ADVANCED:gemini-3.1-pro-preview}
+    chat-model: ${AI_CHAT_MODEL:gemini-3.5-flash-lite}
+    chat-model-advanced: ${AI_CHAT_MODEL_ADVANCED:gemini-3.8-flash}
   embedding:
     model: ${AI_EMBEDDING_MODEL:gemini-embedding-001}
     dim: ${AI_EMBEDDING_DIM:768}

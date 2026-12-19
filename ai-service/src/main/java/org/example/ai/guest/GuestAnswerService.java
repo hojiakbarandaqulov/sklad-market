@@ -33,7 +33,7 @@ public class GuestAnswerService {
 
     public GuestAnswerService(ChatModelProvider provider, SearchBusinessesTool publicSearch, SearchJobsTool publicJobs,
             SystemPromptProvider prompts, ChatContextWindow contextWindow, UsageLedgerService usage,
-            @Value("${ai.gemini.chat-model:gemini-2.5-flash}") String model) {
+            @Value("${ai.gemini.chat-model}") String model) {
         this.provider = provider;
         this.publicSearch = publicSearch;
         this.publicJobs = publicJobs;

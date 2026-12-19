@@ -116,7 +116,7 @@ public class AiChatServiceImpl implements AiChatService {
             @Value("${ai.limits.history-window-messages:6}") int historyWindowMessages,
             @Value("${ai.limits.max-output-tokens:2048}") int maxOutputTokens,
             @Value("${ai.limits.max-tool-iterations:6}") int maxToolIterations,
-            @Value("${ai.gemini.chat-model:gemini-2.5-flash}") String chatModel,
+            @Value("${ai.gemini.chat-model}") String chatModel,
             AiMetrics aiMetrics, ChatMemoryService memory, ChatContextWindow contextWindow) {
         this.conversationService = conversationService;
         this.conversationRepository = conversationRepository;

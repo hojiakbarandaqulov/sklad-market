@@ -81,12 +81,18 @@ class JobsTzContractTest {
         verifyNoInteractions(provider,source,quotas);
     }
 
-    @Test void providerInterpretationIsSingleChargedAndHasNoConversationOrResumeBody() {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"gemini-2.5-flash", "gemini-3.5-flash-lite"})
+    void providerInterpretationIsSingleChargedAndHasNoConversationOrResumeBody(String model) {
+        var panel = new JobsPanelService(jobs,resumes,candidates,source,publicJobs,provider,rpm,quotas,budget,usage,mapper,model);
+        Integer expectedBudget = model.equals("gemini-2.5-flash") ? 0 : null;
         when(rpm.tryConsume("owner")).thenReturn(true); when(budget.hasRemainingBudget("owner")).thenReturn(true);
         when(provider.generateStructured(any())).thenReturn(new StructuredCompletionResult(filters("Java developer","",""),new TokenUsage(12,8,20)));
         when(jobs.search(any(),eq("en"))).thenReturn(Map.of("kind","job_search","items",List.of()));
         panel.search(new JobsPanelService.Request("JOBS","Find Java developer jobs",null,null,null),"owner",Set.of("BUYER"),"jwt","en");
-        verify(quotas).consume("owner",Set.of("BUYER")); verify(provider,times(1)).generateStructured(argThat(r -> r.maxOutputTokens()==400 && r.images().isEmpty() && Objects.equals(r.reasoningBudgetTokens(),0)));
+        verify(quotas).consume("owner",Set.of("BUYER"));
+        verify(provider,times(1)).generateStructured(argThat(r -> r.maxOutputTokens()==400
+                && r.images().isEmpty() && Objects.equals(r.reasoningBudgetTokens(), expectedBudget)));
         verify(usage).recordUsage("owner",12,8); verifyNoInteractions(source,resumes);
     }
 

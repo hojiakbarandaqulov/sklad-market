@@ -48,7 +48,7 @@ public class DraftChatReplyTool implements AgentTool {
     public DraftChatReplyTool(
             GatewayClient gatewayClient,
             ChatModelProvider chatModelProvider,
-            @Value("${ai.gemini.chat-model:gemini-2.5-flash}") String chatModel) {
+            @Value("${ai.gemini.chat-model}") String chatModel) {
         this.gatewayClient = gatewayClient;
         this.chatModelProvider = chatModelProvider;
         this.chatModel = chatModel;

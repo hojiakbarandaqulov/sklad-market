@@ -32,7 +32,7 @@ public class JobsPanelService {
     public JobsPanelService(JobMatchingService jobs, ResumeJobMatchingService resumes, CandidateMatchingService candidates,
             AuthenticatedJobsClient source, PublicJobsClient publicJobs, ChatModelProvider provider,
             AiChatRateLimitService rpm, AiRoleQuotaService quotas, TokenBudgetGuard budget, UsageLedgerService usage,
-            ObjectMapper mapper, @Value("${ai.gemini.chat-model:gemini-2.5-flash}") String model) {
+            ObjectMapper mapper, @Value("${ai.gemini.chat-model}") String model) {
         this.jobs = jobs; this.resumes = resumes; this.candidates = candidates; this.source = source;
         this.publicJobs = publicJobs; this.provider = provider; this.rpm = rpm; this.quotas = quotas;
         this.budget = budget; this.usage = usage; this.mapper = mapper; this.model = model;
@@ -98,8 +98,10 @@ public class JobsPanelService {
                 + "multiple alternatives, remote proximity/radius, negative/excluded constraints, etc). Never silently drop a constraint. "
                 + "clarification true for ambiguous or non-Jobs requests, false otherwise. Empty string for unprovided fields. "
                 + "No names, contacts, resume text, recommendations, fabricated IDs or general explanations.";
-        Integer reasoningBudget = model.toLowerCase(Locale.ROOT).replace("models/", "").startsWith("gemini-2.5-flash") ? 0 : null;
-        int outputLimit = reasoningBudget == null ? 2048 : 400;
+        String modelId = model.toLowerCase(Locale.ROOT).replaceFirst("^models/", "");
+        Integer reasoningBudget = modelId.startsWith("gemini-2.5-flash") ? 0 : null;
+        // Flash-Lite defaults to minimal thinking. Keep the same Jobs cap without a legacy thinking budget.
+        int outputLimit = reasoningBudget != null || modelId.equals("gemini-3.5-flash-lite") ? 400 : 2048;
         StructuredCompletionResult result = provider.generateStructured(new StructuredGenerationRequest(model, instruction,
                 query, List.of(), Map.of("type", "OBJECT", "properties", properties,
                         "required", List.copyOf(properties.keySet())), 0.0f, outputLimit, reasoningBudget));

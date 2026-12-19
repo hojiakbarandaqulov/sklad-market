@@ -83,7 +83,7 @@ public class SellerListingSuggestionServiceImpl implements SellerListingSuggesti
             TokenBudgetGuard budgetGuard,
             UsageLedgerService usageLedgerService,
             ObjectMapper objectMapper,
-            @Value("${ai.gemini.chat-model-advanced:gemini-2.5-pro}") String advancedModel,
+            @Value("${ai.gemini.chat-model-advanced}") String advancedModel,
             @Value("${ai.seller.max-description-chars:2000}") int maxDescriptionChars,
             @Value("${ai.seller.max-images:4}") int maxImages,
             @Value("${ai.seller.max-image-bytes:6000000}") long maxImageBytes) {
