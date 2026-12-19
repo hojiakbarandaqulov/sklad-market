@@ -70,6 +70,56 @@ class AiChatServiceImplToolLoopTest {
     private static final String BEARER_TOKEN = "user-jwt-abc";
 
     @Test
+    void uzbekLowStockQuestionChecksOnlyTheSellersWarehouseWithoutCallingTheModel() {
+        UUID id = UUID.randomUUID();
+        var roles = Set.of("SELLER");
+        var conversation = new Conversation();
+        conversation.setId(id);
+        conversation.setUserSub(USER_SUB);
+        var conversations = mock(ConversationService.class);
+        when(conversations.requireOwnedForRoles(USER_SUB, id, roles)).thenReturn(conversation);
+        var messages = mock(MessageRepository.class);
+        when(messages.save(any())).thenAnswer(invocation -> {
+            Message message = invocation.getArgument(0);
+            message.setId(UUID.randomUUID());
+            return message;
+        });
+        var rate = mock(AiChatRateLimitService.class);
+        when(rate.tryConsume(USER_SUB)).thenReturn(true);
+        var budget = mock(TokenBudgetGuard.class);
+        when(budget.hasRemainingBudget(USER_SUB)).thenReturn(true);
+        var model = mock(ChatModelProvider.class);
+        var inventory = mock(AgentTool.class);
+        when(inventory.name()).thenReturn("search_my_inventory");
+        when(inventory.allowedRoles()).thenReturn(roles);
+        when(inventory.parametersSchema()).thenReturn(Map.of("type", "OBJECT", "properties",
+                Map.of("stockState", Map.of("type", "STRING"))));
+        when(inventory.execute(any(), any())).thenReturn(ToolResult.ok(Map.of("kind", "inventory_search",
+                "items", List.of(Map.of("sku", "private-sku")), "totalAvailable", 1L)));
+        var executor = mock(ThreadPoolTaskExecutor.class);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            invocation.<Runnable>getArgument(0).run();
+            return null;
+        }).when(executor).execute(any(Runnable.class));
+        var service = new AiChatServiceImpl(conversations, mock(ConversationRepository.class), messages, model,
+                rate, budget, mock(UsageLedgerService.class), mock(SystemPromptProvider.class),
+                new ToolRegistry(List.of(inventory)), mock(ToolAuditService.class), new ObjectMapper(),
+                executor, mock(ThreadPoolTaskScheduler.class), 4000, 20, 2048, MAX_TOOL_ITERATIONS,
+                "test", new AiMetrics(new SimpleMeterRegistry()), memoryService(),
+                new org.example.ai.guardrail.ChatContextWindow(new ObjectMapper(), 131072));
+        service.streamMessage(USER_SUB, id, "omborimda nma kam qolgan", "ru", BEARER_TOKEN, roles);
+        var context = ArgumentCaptor.forClass(ToolExecutionContext.class);
+        verify(inventory).execute(eq(Map.of("stockState", "LOW")), context.capture());
+        assertThat(context.getValue().userSub()).isEqualTo(USER_SUB);
+        assertThat(context.getValue().bearerToken()).isEqualTo(BEARER_TOKEN);
+        org.mockito.Mockito.verifyNoInteractions(model);
+        var saved = ArgumentCaptor.forClass(Message.class);
+        verify(messages, times(3)).save(saved.capture());
+        assertThat(saved.getAllValues().get(1).getToolPayload()).doesNotContain("private-sku");
+        assertThat(saved.getAllValues().get(2).getContent()).contains("kam").doesNotContain("private-sku");
+    }
+
+    @Test
     void runTurn_stopsAtIterationCap_auditsEachToolCall_andForwardsCallerJwtToTools() throws Exception {
         UUID conversationId = UUID.randomUUID();
         Conversation conversation = new Conversation();

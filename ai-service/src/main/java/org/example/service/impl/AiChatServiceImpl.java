@@ -24,6 +24,7 @@ import org.example.ai.provider.ToolExchangeEntry;
 import org.example.ai.provider.ToolResultEntry;
 import org.example.ai.provider.ToolSpec;
 import org.example.ai.sse.SseEventPublisher;
+import org.example.ai.warehouse.WarehouseTurn;
 import org.example.ai.tool.AgentTool;
 import org.example.ai.tool.ToolArgumentException;
 import org.example.ai.tool.ToolArgumentValidator;
@@ -257,8 +258,9 @@ public class AiChatServiceImpl implements AiChatService {
             conversationRepository.save(conversation);
 
             String locale = resolveLocale(conversation, acceptLanguage);
-            List<ChatMessageInput> history = buildHistory(conversation.getId());
-            String systemInstruction = systemPromptProvider.render(locale, callerRoles);
+            ToolCallRequest direct = WarehouseTurn.direct(trimmed, callerRoles);
+            List<ChatMessageInput> history = direct == null ? buildHistory(conversation.getId()) : List.of();
+            String systemInstruction = direct == null ? systemPromptProvider.render(locale, callerRoles) : "";
 
             List<AgentTool> availableTools = toolRegistry.availableFor(callerRoles);
             List<ToolSpec> toolSpecs = availableTools.stream()
@@ -276,7 +278,16 @@ public class AiChatServiceImpl implements AiChatService {
             Set<String> assistantRequiredRoles = new LinkedHashSet<>();
             var jobsBudget = new org.example.ai.jobs.JobsTurnResultBudget();
 
-            while (true) {
+            if (direct != null) {
+                Set<String> required = requiredRolesForCall(availableTools, callerRoles, direct.name());
+                assistantRequiredRoles.addAll(required);
+                ToolResult result = executeToolCall(conversation.getId(), userSub, availableTools, callerRoles,
+                        direct, toolContext, publisher, disconnected, required, jobsBudget);
+                String reply = WarehouseTurn.summary(direct, result, trimmed, locale);
+                assistantText.append(reply);
+                trySend(() -> publisher.sendToken(reply), disconnected);
+            }
+            modelLoop: while (direct == null) {
                 if (disconnected.get()) {
                     return;
                 }
@@ -353,8 +364,16 @@ public class AiChatServiceImpl implements AiChatService {
                 for (ToolCallRequest call : roundToolCalls) {
                     Set<String> callRequiredRoles = requiredRolesForCall(availableTools, callerRoles, call.name());
                     assistantRequiredRoles.addAll(callRequiredRoles);
-                    outcomes.add(executeToolCall(conversation.getId(), userSub, availableTools, callerRoles,
-                            call, toolContext, publisher, disconnected, callRequiredRoles, jobsBudget));
+                    ToolResult result = executeToolCall(conversation.getId(), userSub, availableTools, callerRoles,
+                            call, toolContext, publisher, disconnected, callRequiredRoles, jobsBudget);
+                    if (WarehouseTurn.isPrivate(call.name())) {
+                        // The live cards go only to this caller. Never send warehouse rows to the provider.
+                        String reply = WarehouseTurn.summary(call, result, trimmed, locale);
+                        assistantText.append(reply);
+                        trySend(() -> publisher.sendToken(reply + WarehouseTurn.plainRows(result)), disconnected);
+                        break modelLoop;
+                    }
+                    outcomes.add(modelOutcome(call, result));
                 }
                 pendingExchange.add(new ToolResultEntry(outcomes));
                 iteration++;
@@ -397,7 +416,7 @@ public class AiChatServiceImpl implements AiChatService {
      * failed or invalid call becomes an inert {@link ToolResult#error} that the model sees as
      * data, per the system prompt's "if a tool fails, say so" policy.
      */
-    private ToolCallOutcome executeToolCall(
+    private ToolResult executeToolCall(
             UUID conversationId,
             String userSub,
             List<AgentTool> availableTools,
@@ -442,6 +461,10 @@ public class AiChatServiceImpl implements AiChatService {
         toolAuditService.record(conversationId, toolMessage.getId(), userSub, durableToolName, call.args(), result,
                 latencyMs, execution.argumentsValidated());
 
+        return result;
+    }
+
+    private ToolCallOutcome modelOutcome(ToolCallRequest call, ToolResult result) {
         // The UI gets fresh professional cards, but neither model context nor durable history
         // receives a candidate's professional snapshot that could outlive discoverability consent.
         ToolResult modelResult = result.success() && result.data() != null

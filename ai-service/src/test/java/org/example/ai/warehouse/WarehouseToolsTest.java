@@ -1,4 +1,3 @@
-/*
 package org.example.ai.warehouse;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -31,7 +30,7 @@ class WarehouseToolsTest {
     private final ToolExecutionContext seller = context(Set.of("SELLER"), "seller-token");
 
     @BeforeEach void setup() {
-        service = new WarehouseReadService(new WarehouseClient(server.baseUrl(), 150));
+        service = new WarehouseReadService(new WarehouseClient(server.baseUrl(), 2000));
         var config = new WarehouseTools();
         tools = List.of(config.getMyWarehousesTool(service), config.searchMyInventoryTool(service), config.getMyStockOperationsTool(service));
         server.stubFor(get(urlPathEqualTo("/api/v1/companies")).willReturn(okJson("{\"success\":true,\"data\":{\"id\":42,\"name\":\"Owner\"}}")));
@@ -86,6 +85,35 @@ class WarehouseToolsTest {
         assertThat(server.getAllServeEvents()).allMatch(event -> "GET".equals(event.getRequest().getMethod().getName()));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"omborimda nma kam qolgan", "Omborimda qaysi mahsulotlar kamayib qolgan?",
+            "Какие товары заканчиваются на моём складе?", "What products are running low in my warehouse?"})
+    void lowStockUsesTheSellerTool(String question) {
+        var request = WarehouseTurn.direct(question, Set.of("SELLER"));
+        assertThat(request.name()).isEqualTo("search_my_inventory");
+        assertThat(request.args()).containsEntry("stockState", "LOW");
+        assertThat(WarehouseTurn.direct(question, Set.of("BUYER"))).isNull();
+    }
+
+    @Test void doesNotHijackJobsProductsOrOtherAccounts() {
+        for (String question : List.of("find warehouse jobs", "buy armatura", "show their warehouse",
+                "omborimda armatura qancha", "warehouse for rent"))
+            assertThat(WarehouseTurn.direct(question, Set.of("SELLER"))).isNull();
+    }
+
+    @Test void lowStockOnlyCountsLocationsThatAreActuallyLow() {
+        stubPage("products", """
+                {"id":9,"companyId":42,"stocks":[
+                  {"warehouseId":1,"onHand":200,"reserved":0,"available":200,"minimumStock":5},
+                  {"warehouseId":2,"onHand":4,"reserved":2,"available":2,"minimumStock":3},
+                  {"warehouseId":3,"onHand":0,"reserved":0,"available":0,"minimumStock":3}]}
+                """, 1);
+        var result = tools.get(1).execute(Map.of("stockState", "LOW"), seller);
+        var item = (Map<?, ?>) ((List<?>) result.data().get("items")).get(0);
+        assertThat(item.get("available")).isEqualTo(new BigDecimal("2"));
+        assertThat((List<?>) item.get("stocks")).hasSize(1);
+    }
+
     @Test void warehouseAndOperationResultsUseExistingLinksAndBoundedProjection() {
         stubPage("warehouses", "{\"id\":3,\"companyId\":42,\"name\":\"Main\",\"address\":\"private address\",\"status\":\"ACTIVE\"}", 1);
         var warehouse = tools.getFirst().execute(Map.of(), seller);
@@ -125,7 +153,8 @@ class WarehouseToolsTest {
 
     @Test void timeoutIsBoundedAndDoesNotReturnAnEmptySuccessfulPage() {
         server.stubFor(get(urlPathEqualTo("/api/v1/control/products")).willReturn(okJson("{}").withFixedDelay(600)));
-        var result = tools.get(1).execute(Map.of(), seller);
+        var slow = new WarehouseReadService(new WarehouseClient(server.baseUrl(), 150));
+        var result = slow.read(WarehouseTools.Resource.INVENTORY, Map.of(), seller);
         assertThat(result.httpStatus()).isEqualTo(503);
         assertThat(result.data()).isNull();
     }
@@ -184,4 +213,3 @@ class WarehouseToolsTest {
         return new ToolExecutionContext(UUID.randomUUID(), "seller-subject", token, roles, "uz");
     }
 }
-*/

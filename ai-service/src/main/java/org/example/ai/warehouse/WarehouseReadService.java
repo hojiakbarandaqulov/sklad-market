@@ -35,7 +35,7 @@ public class WarehouseReadService {
             Map<String, String> filters = filters(resource, args);
             long companyId = client.ownCompany(context);
             var page = client.page(resource, filters, companyId, context);
-            List<Map<String, Object>> items = page.items().stream().map(item -> project(resource, item)).toList();
+            List<Map<String, Object>> items = page.items().stream().map(item -> project(resource, item, filters)).toList();
             int requestedPage = Integer.parseInt(filters.get("page"));
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("kind", resource.kind);
@@ -84,7 +84,24 @@ public class WarehouseReadService {
         return params;
     }
 
-    private Map<String, Object> project(WarehouseTools.Resource resource, JsonNode row) {
+    // Control selects products by stock state but returns their other locations too.
+    private boolean matchesLocation(JsonNode stock, Map<String, String> filters) {
+        if (filters.containsKey("warehouseId") && !filters.get("warehouseId").equals(stock.path("warehouseId").asText()))
+            return false;
+        String state = filters.get("stockState");
+        if ("ALL".equals(state)) return true;
+        if (!stock.path("available").isNumber()) return false;
+        BigDecimal available = stock.path("available").decimalValue();
+        return switch (state) {
+            case "LOW" -> available.signum() > 0 && stock.path("minimumStock").isNumber()
+                    && available.compareTo(stock.path("minimumStock").decimalValue()) <= 0;
+            case "OUT" -> available.signum() == 0;
+            case "AVAILABLE" -> available.signum() > 0;
+            default -> false;
+        };
+    }
+
+    private Map<String, Object> project(WarehouseTools.Resource resource, JsonNode row, Map<String, String> filters) {
         Map<String, Object> item = new LinkedHashMap<>();
         item.put("id", row.path("id").longValue());
         item.put("url", resource.url);
@@ -98,9 +115,12 @@ public class WarehouseReadService {
                 List<Map<String, Object>> balances = new ArrayList<>();
                 JsonNode stocks = row.path("stocks");
                 boolean complete = stocks.isArray() && !stocks.isEmpty();
+                int matched = 0;
                 Map<String, BigDecimal> totals = new LinkedHashMap<>();
                 for (String field : List.of("onHand", "reserved", "available", "minimumStock")) totals.put(field, BigDecimal.ZERO);
                 if (stocks.isArray()) for (JsonNode stock : stocks) {
+                    if (!matchesLocation(stock, filters)) continue;
+                    matched++;
                     Map<String, Object> balance = new LinkedHashMap<>();
                     copy(balance, stock, "warehouseId", "warehouseName", "onHand", "reserved", "available", "minimumStock");
                     if (balances.size() < 10) balances.add(balance);
@@ -110,7 +130,9 @@ public class WarehouseReadService {
                     }
                 }
                 item.put("stocks", balances);
-                item.put("stockLocationsTruncated", stocks.isArray() && stocks.size() > 10);
+                if (matched == 0 && (!"ALL".equals(filters.get("stockState")) || filters.containsKey("warehouseId")))
+                    throw new GatewayUnavailableException("Could not confirm matching warehouse balances", null);
+                item.put("stockLocationsTruncated", matched > balances.size());
                 if (complete) item.putAll(totals); // Missing balances are unknown, never manufactured zeroes.
             }
         }
