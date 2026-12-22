@@ -45,13 +45,23 @@ public class WarehouseClient {
 
     public Page page(WarehouseTools.Resource resource, Map<String, String> filters,
             long companyId, ToolExecutionContext context) {
+        return page(resource, filters, companyId, context, PAGE_SIZE);
+    }
+
+    public Page availableInventory(int number, long companyId, ToolExecutionContext context) {
+        return page(WarehouseTools.Resource.INVENTORY, Map.of("status", "ACTIVE", "stockState", "AVAILABLE",
+                "page", Integer.toString(number)), companyId, context, 100);
+    }
+
+    private Page page(WarehouseTools.Resource resource, Map<String, String> filters,
+            long companyId, ToolExecutionContext context, int size) {
         var params = new LinkedHashMap<>(filters);
         params.put("companyId", Long.toString(companyId));
-        params.put("perPage", Integer.toString(PAGE_SIZE));
+        params.put("perPage", Integer.toString(size));
         JsonNode data = get(resource.path, params, context);
         JsonNode content = data.path("content");
         JsonNode total = data.path("totalElements");
-        if (!content.isArray() || content.size() > PAGE_SIZE || !total.isIntegralNumber()
+        if (!content.isArray() || content.size() > size || !total.isIntegralNumber()
                 || !total.canConvertToLong() || total.longValue() < content.size()) throw unavailable();
         List<JsonNode> items = new ArrayList<>();
         for (JsonNode item : content) {

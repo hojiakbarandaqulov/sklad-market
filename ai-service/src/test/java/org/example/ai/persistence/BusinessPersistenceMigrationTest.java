@@ -124,7 +124,12 @@ class BusinessPersistenceMigrationTest {
     }
 
     @Test
-    void productionFlywayChainRunsV1ThroughV7InOrder() {
+    void tenderCollectionMatchingAndDelivery() throws Exception {
+        org.example.ai.tender.TenderDatabaseChecks.verify(jdbc);
+    }
+
+    @Test
+    void productionFlywayChainRunsV1ThroughV17InOrder() {
         List<String> appliedVersions = jdbc.queryForList("""
                 SELECT version
                 FROM flyway_schema_history
@@ -132,7 +137,9 @@ class BusinessPersistenceMigrationTest {
                 ORDER BY installed_rank
                 """, String.class);
 
-        assertThat(appliedVersions).containsExactly("1", "2", "3", "4", "5", "6", "7");
+        assertThat(appliedVersions).containsExactly("1", "2", "3", "4", "5", "6", "7", "8",
+                "9", "10", "11", "12", "13", "14", "15", "16", "17");
+        assertThat(columnTypes("ai_classifier_links")).containsKeys("field", "code", "lang", "options", "failures", "due_at");
         assertThat(jdbc.queryForObject(
                 "SELECT count(*) FROM pg_extension WHERE extname = 'vector'", Integer.class))
                 .isEqualTo(1);
