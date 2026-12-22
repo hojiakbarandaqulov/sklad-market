@@ -46,6 +46,7 @@ dependencies {
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.7.0'
     implementation 'com.google.genai:google-genai:1.60.0'
     implementation 'com.github.ben-manes.caffeine:caffeine:3.2.4'
+    implementation 'org.jsoup:jsoup:1.24.1' // Parse the public ICPPA results without running scripts.
 
     compileOnly 'org.projectlombok:lombok'
     runtimeOnly 'org.postgresql:postgresql'

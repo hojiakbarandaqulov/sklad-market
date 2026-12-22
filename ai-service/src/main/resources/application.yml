@@ -32,6 +32,10 @@ eureka:
       defaultZone: http://127.0.0.1:8761/eureka/
 
 ai:
+  tenders:
+    enabled: ${AI_TENDERS_ENABLED:false}
+    sms-url: ${AI_TENDERS_SMS_URL:}
+    sms-token: ${AI_TENDERS_SMS_TOKEN:}
   warehouse:
     # Private read-only Control calls, isolated from the long-lived chat/gateway HTTP client.
     timeout-ms: ${AI_WAREHOUSE_TIMEOUT_MS:3000}
