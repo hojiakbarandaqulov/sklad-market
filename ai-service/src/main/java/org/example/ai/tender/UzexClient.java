@@ -73,9 +73,8 @@ class UzexClient {
         for (var item : rows) {
             String code = text(item, "Product_Code", 32);
             var codes = new HashMap<String, String>();
-            for (String key : List.of("enkt", "mxik", "tnved", "skp")) {
-                if (CodeOption.valid(key, code)) codes.put(key, code);
-            }
+            // Product_Code is ENKT. A similarly formatted value is not another classifier.
+            if (CodeOption.valid("enkt", code)) codes.put("enkt", code);
             lines.add(new TenderLot.Line(text(item, "Product_Name", 240), text(item, "Category_Name", 160),
                     text(item, "Description", 600), text(item, "Quantity", 48), codes));
         }

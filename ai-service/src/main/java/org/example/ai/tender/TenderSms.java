@@ -40,7 +40,14 @@ class TenderSms {
     }
 
     boolean available() {
-        return url.startsWith("https://") && !token.isBlank();
+        if (token.isBlank()) return false;
+        try {
+            URI endpoint = URI.create(url);
+            return "https".equalsIgnoreCase(endpoint.getScheme()) && endpoint.getHost() != null
+                    && endpoint.getUserInfo() == null && endpoint.getFragment() == null;
+        } catch (IllegalArgumentException invalid) {
+            return false;
+        }
     }
 
     void consent(TenderStore.Owner owner, boolean enabled) {

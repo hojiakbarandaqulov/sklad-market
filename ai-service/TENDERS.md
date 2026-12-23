@@ -36,3 +36,24 @@ Set `AI_TENDERS_SMS_URL` to an approved internal HTTPS endpoint and inject `AI_T
 The relay must resolve the verified phone, recheck current seller ownership and consent, enforce spending limits and deduplicate by key before sending. Return 2xx after accepting the event, including on duplicate delivery. Other responses are retried up to four total attempts at five-minute intervals. The service queues only newly inserted strong matches after opt-in. A viewed item is removed from the queue. The app badge includes weaker matches too.
 
 Run `./gradlew test bootJar` with Java 21. Docker enables the PostgreSQL integration checks. Set `UZEX_LIVE_TEST=true` for optional read-only public feed checks. Tests use a mock SMS sender.
+
+## In-app notification release
+
+For this release the seller requested in-app notifications only. Leave the SMS relay settings
+empty: `smsAvailable=false` hides the opt-in control, and the collector does not start SMS delivery.
+The existing `/unread` API supports the desktop/mobile menu badge. Poll it every 30 seconds
+while visible and refresh after a successfully viewed/saved item. Refresh the list about every minute.
+
+The feed contains seller matches only. Frontend filters should describe matching, unread and saved
+items rather than promising all UZEX lots. Timestamps are epoch milliseconds and should display
+in Asia/Tashkent with the closing time, not just the date.
+
+Action behavior: `PUT /{id}` returns 404 for an absent, closed, expired or inaccessible match.
+It never reports successful viewing of such a lot. Nonpositive ids and invalid action bodies
+return 400. When collection is disabled, the feed returns 503 and the unread count remains zero.
+The upstream `Product_Code` is treated as ENKT; its format never infers a different classifier.
+
+Regression coverage includes seller isolation, closed-lot actions, disabled collection, malformed
+SMS settings and classifier provenance. Real PostgreSQL coverage runs via
+`BusinessPersistenceMigrationTest` when Docker is available. No new tender migration or URL is
+required for these fixes; V17 must already have been applied.

@@ -54,6 +54,10 @@ public class TenderDatabaseChecks {
         store.sync(b,List.of());
         store.match(b);
         assertThat(store.unread(b)).isZero();
+        db.update("UPDATE ai_tender_lot SET active=false WHERE id=1");
+        assertThat(store.view(a, 1, true)).isFalse();
+        db.update("UPDATE ai_tender_lot SET active=true,deadline=now()-interval '1 hour' WHERE id=1");
+        assertThat(store.view(a, 1, true)).isFalse();
         db.update("UPDATE ai_tender_lot SET deadline=now()-interval '8 days'");
         assertThat(store.feed(a,true).items()).isEmpty();
         store.cleanup();
