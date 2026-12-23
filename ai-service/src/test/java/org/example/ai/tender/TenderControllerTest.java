@@ -56,6 +56,25 @@ class TenderControllerTest {
     }
 
     @Test
+    void expiredOrForeignTenderCannotBeMarkedAsSuccessfullyViewed() throws Exception {
+        var owner = new TenderStore.Owner("seller", 41);
+        when(inventory.owner(any())).thenReturn(owner);
+        when(store.view(owner, 21, true)).thenReturn(false);
+        mvc.perform(put(ROOT + "/21").with(role("SELLER")).contentType("application/json")
+                .content("{\"saved\":true}"))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.success").value(false));
+    }
+
+    @Test
+    void rejectsNonPositiveIdAndNullAction() throws Exception {
+        mvc.perform(put(ROOT + "/-1").with(role("SELLER")).contentType("application/json").content("{}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put(ROOT + "/21").with(role("SELLER")).contentType("application/json").content("null"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(store);
+    }
+
+    @Test
     void ignoresClientSuppliedOwnerAndUsesAuthenticatedWarehouse() throws Exception {
         var owner = new TenderStore.Owner("seller", 41);
         when(inventory.owner(argThat(ctx -> ctx.userSub().equals("seller")))).thenReturn(owner);

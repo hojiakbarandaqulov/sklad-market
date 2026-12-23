@@ -1,6 +1,8 @@
 package org.example.ai.tender;
 
 import org.example.ai.tool.ToolExecutionContext;
+import org.example.ai.gateway.GatewayUnavailableException;
+import org.example.exception.AiNotFoundException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -25,7 +27,7 @@ public class TenderService {
     }
 
     private TenderStore.Owner owner(ToolExecutionContext context) {
-        if (!enabled) throw new IllegalArgumentException("Tenders unavailable");
+        if (!enabled) throw new GatewayUnavailableException("Tenders unavailable", null);
         return inventory.owner(context);
     }
 
@@ -45,7 +47,9 @@ public class TenderService {
     }
 
     public boolean view(ToolExecutionContext context, long id, Boolean saved) {
-        return store.view(owner(context), id, saved);
+        if (id <= 0) throw new IllegalArgumentException("Invalid tender id");
+        if (!store.view(owner(context), id, saved)) throw new AiNotFoundException("Tender not found or closed");
+        return true;
     }
 
     public void consent(ToolExecutionContext context, boolean enabled) {

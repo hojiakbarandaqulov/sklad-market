@@ -37,7 +37,8 @@ public class TenderController {
     }
 
     @PutMapping("/{id}")
-    public ApiResponse<Boolean> view(@PathVariable long id, @RequestBody Action action) {
+    public ApiResponse<Boolean> view(@PathVariable long id, @RequestBody(required = false) Action action) {
+        if (action == null) throw new IllegalArgumentException("Action is required");
         return ApiResponse.successResponse(tenders.view(context(false), id, action.saved()));
     }
 

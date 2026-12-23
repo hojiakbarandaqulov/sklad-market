@@ -217,8 +217,13 @@ class TenderStore {
 
     boolean view(Owner owner, long id, Boolean saved) {
         return db.update("""
-                UPDATE ai_tender_match SET seen=true,saved=coalesce(?,saved),sms_due=NULL
-                WHERE owner_sub=? AND company_id=? AND lot_id=? AND hits IS NOT NULL
+                UPDATE ai_tender_match m SET seen=true,saved=coalesce(?,saved),sms_due=NULL
+                WHERE m.owner_sub=? AND m.company_id=? AND m.lot_id=? AND m.hits IS NOT NULL
+                  AND EXISTS(SELECT 1 FROM ai_tender_lot l WHERE l.id=m.lot_id
+                             AND l.active AND l.deadline>now() AND l.detail IS NOT NULL)
+                  AND EXISTS(SELECT 1 FROM ai_tender_profile p
+                             WHERE p.owner_sub=m.owner_sub AND p.company_id=m.company_id
+                               AND p.revision>=0 AND p.synced_at>now()-interval '24 hours')
                 """, saved, owner.sub(), owner.company(), id) == 1;
     }
 

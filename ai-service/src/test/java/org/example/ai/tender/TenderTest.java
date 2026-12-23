@@ -69,6 +69,32 @@ class TenderTest {
     }
 
     @Test
+    void upstreamProductCodeCannotBeGuessedToBeAnotherClassifier() throws Exception {
+        var source = spy(new UzexClient(json));
+        doReturn(json.readTree("""
+                {"id":8,"status_id":4,"end_date":"2026-12-20T15:00:00",
+                 "products":[{"Product_Name":"Paper","Product_Code":"1234567890"}]}
+                """)).when(source).request("GetTrade/8/0", null);
+        assertThat(source.details(lot(8, "Paper", Map.of())).lines().getFirst().codes()).isEmpty();
+    }
+
+    @Test
+    void disabledTendersReturnUnavailableWhileBadgeRemainsZero() {
+        var service = new TenderService(null, null, null, false);
+        assertThat(service.unread(null)).isZero();
+        assertThatThrownBy(() -> service.feed(null)).isInstanceOf(GatewayUnavailableException.class);
+    }
+
+    @Test
+    void smsStaysUnavailableWithoutValidConfiguredRelay() {
+        for (String endpoint : List.of("", "http://example.com/sms", "https://", "https://user:password@example.com/sms")) {
+            assertThat(new TenderSms(null, json, endpoint, "test").available()).isFalse();
+        }
+        assertThat(new TenderSms(null, json, "https://relay.example/sms", "").available()).isFalse();
+        assertThat(new TenderSms(null, json, "https://relay.example/sms", "test").available()).isTrue();
+    }
+
+    @Test
     void sellerEnteredCodeCannotTurnGenericMatchIntoSmsAlert() {
         var codes = Map.of("enkt", "17.12.14.109-00001");
         var model = new TenderMatcher(List.of(lot(1, "Paper", codes)));
