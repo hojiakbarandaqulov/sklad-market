@@ -53,6 +53,11 @@ It never reports successful viewing of such a lot. Nonpositive ids and invalid a
 return 400. When collection is disabled, the feed returns 503 and the unread count remains zero.
 The upstream `Product_Code` is treated as ENKT; its format never infers a different classifier.
 
+Matching compares word stems, so "насосы центробежные" finds "насос центробежный". A different code
+of the same product class does not block a name match; a code of another class does. A short name
+contained in the other ("Задвижка" / "Задвижка стальная") is a weaker match, except for services
+such as repair or rent. Stock rows whose catalog card was deleted are skipped.
+
 Regression coverage includes seller isolation, closed-lot actions, disabled collection, malformed
 SMS settings and classifier provenance. Real PostgreSQL coverage runs via
 `BusinessPersistenceMigrationTest` when Docker is available. No new tender migration or URL is

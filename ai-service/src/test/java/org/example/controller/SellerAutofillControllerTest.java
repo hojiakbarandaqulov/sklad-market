@@ -35,6 +35,7 @@ class SellerAutofillControllerTest {
     @MockBean JwtDecoder decoder;
     @MockBean SellerDirectories directories;
     @MockBean ClassifierLinks links;
+    @MockBean ClassifierSearch search;
 
     private RequestPostProcessor role(String role) {
         return jwt().jwt(b -> b.claim("realm_access", Map.of("roles", List.of(role))))
@@ -62,6 +63,9 @@ class SellerAutofillControllerTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].code").value("17.12.14.109-00001"));
         mvc.perform(post("/api/v1/ai/seller/companies").with(role("SELLER"))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"query\":\"1234\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/v1/ai/seller/classify").with(role("SELLER"))
+                .contentType(MediaType.APPLICATION_JSON).content("{broken"))
                 .andExpect(status().isBadRequest());
     }
 

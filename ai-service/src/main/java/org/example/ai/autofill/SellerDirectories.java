@@ -17,33 +17,91 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.Semaphore;
 
 @Component
 public class SellerDirectories {
-    public record Company(String name, String tin, String phone, String status) { }
+    public record Company(String name, String tin, String phone, String status, String address) { }
     public record Companies(boolean enabled, List<Company> items) { }
 
     private static final String ORGINFO = "https://developers.orginfo.uz/v1/organizations";
     private static final String SOLIQ = "https://tasnif.soliq.uz/api/cls-api/elasticsearch/search";
     private static final String ICPPA = "https://tasnif-adapter.icppa.uz/";
+    private static final String ICPPA_SEARCH = ICPPA + "api/v1/text-search/search";
+    private static final String ORGINFO_PUBLIC = "https://orginfo.uz/";
     private final String orginfoKey;
     private final ObjectMapper json;
-    private final Semaphore connections = new Semaphore(6);
+    private final boolean orginfoPublic;
+    private volatile long publicPausedUntil = System.nanoTime();
+    private final Semaphore connections = new Semaphore(12);
+    // The description search takes 2-3 seconds. Keep it from starving the quick lookups.
+    private final Semaphore searches = new Semaphore(6);
+    private final Cache<String, Companies> companies = Caffeine.newBuilder()
+            .expireAfterWrite(Duration.ofHours(6)).maximumSize(2000).build();
     private final Cache<String, List<CodeOption>> soliq = Caffeine.newBuilder()
             .expireAfterWrite(Duration.ofMinutes(30)).maximumSize(1000).build();
 
-    public SellerDirectories(@Value("${ORGINFO_API_KEY:}") String orginfoKey, ObjectMapper json) {
+    public SellerDirectories(@Value("${ORGINFO_API_KEY:}") String orginfoKey,
+                             @Value("${ai.directories.orginfo-public:true}") boolean orginfoPublic, ObjectMapper json) {
         this.orginfoKey = orginfoKey.strip();
+        this.orginfoPublic = orginfoPublic;
         this.json = json;
     }
 
+    /** Search-as-you-type uses the free public page. The paid API is reserved for one exact tax ID. */
     public Companies companies(String query, String lang) throws IOException {
-        if (orginfoKey.isEmpty()) return new Companies(false, List.of());
         boolean tin = query.matches("[0-9]{9}");
+        boolean paid = !orginfoKey.isEmpty() && (tin || !orginfoPublic);
+        if (!paid && !orginfoPublic) return new Companies(false, List.of());
+        String key = lang + ":" + query.toLowerCase(Locale.ROOT);
+        Companies cached = companies.getIfPresent(key);
+        if (cached != null) return cached;
+        Companies result;
+        try {
+            result = paid ? registered(query, tin, lang) : published(query, tin, lang);
+        } catch (IOException failure) {
+            if (!paid || !orginfoPublic) throw failure;
+            result = published(query, tin, lang);
+        }
+        companies.put(key, result);
+        return result;
+    }
+
+    private Companies published(String query, boolean tin, String lang) throws IOException {
+        if (System.nanoTime() - publicPausedUntil < 0) throw new IOException();
+        var response = fetch(ORGINFO_PUBLIC + (lang.equals("uz") ? "uz" : lang.equals("en") ? "en" : "ru")
+                + "/search/organizations/?q=" + encode(query) + "&sort=active", false);
+        // The site limits requests by address; asking again at once only prolongs the block.
+        if (response.statusCode() == 429) publicPausedUntil = System.nanoTime() + 60_000_000_000L;
+        if (response.statusCode() != 200) throw new IOException();
+        return new Companies(true, publishedCompanies(response.parse(), query, tin));
+    }
+
+    // Founder and manager cards show a person's or parent's name next to another company's INN.
+    static List<Company> publishedCompanies(Document page, String query, boolean tin) {
+        List<Company> found = new ArrayList<>();
+        for (Element card : page.select("a.og-card[href*=/organization/]")) {
+            if (card.selectFirst("img[src*=location]") == null) continue;
+            var labels = card.select("span").eachText();
+            String id = labels.isEmpty() ? "" : labels.getFirst().strip();
+            Element title = card.selectFirst(".card-title");
+            String name = title == null ? "" : title.text().strip();
+            if (!id.matches("[0-9]{9}") || (tin && !id.equals(query)) || name.isBlank() || name.length() > 120) continue;
+            Element status = card.selectFirst("span.text-danger"), address = card.selectFirst(".card-body p");
+            String place = address == null ? "" : address.text().strip();
+            found.add(new Company(name, id, null, status == null ? "" : status.text().strip(),
+                    place.substring(0, Math.min(place.length(), 160))));
+        }
+        found.sort(Comparator.comparing(company -> !company.status().isEmpty()));
+        return List.copyOf(found.subList(0, Math.min(found.size(), 8)));
+    }
+
+    private Companies registered(String query, boolean tin, String lang) throws IOException {
         String url = tin ? ORGINFO + "/" + query : ORGINFO + "?q=" + encode(query) + "&page_size=5";
         Connection.Response response = fetch(url, true);
         if (tin && response.statusCode() == 404) return new Companies(true, List.of());
@@ -61,13 +119,67 @@ public class SellerDirectories {
             if (name.isBlank() || name.length() > 120) continue;
             String phone = entry.path("phone").asText("");
             result.add(new Company(name, id, phone.matches("\\+?[0-9 ()-]{9,31}") ? phone : null,
-                    entry.path("status").asText("")));
+                    entry.path("status").asText(""), entry.path("address").asText("")));
             if (result.size() == 5) break;
         }
         return new Companies(true, result);
     }
 
-    public List<CodeOption> mxik(String query, boolean uzbek) throws IOException {
+    /**
+     * All four codes for a product description, best first. ICPPA ranks the candidates and returns MXIK
+     * as an 11-digit group, which Soliq expands to the 17 digits an invoice needs.
+     */
+    public List<CodeOption> suggest(String query, boolean uzbek) throws IOException {
+        JsonNode root = describe(query, uzbek);
+        List<CodeOption> result = new ArrayList<>();
+        for (String field : List.of("enkt", "tnved", "skp")) {
+            for (JsonNode entry : root.path(field).path("codes")) add(result, field, entry);
+        }
+        int groups = 0;
+        for (JsonNode entry : root.path("ikpu").path("codes")) {
+            String group = entry.path("code").asText("");
+            if (CodeOption.valid("mxik", group)) add(result, "mxik", entry);
+            if (!group.matches("[0-9]{11}") || ++groups > 2) continue;
+            try {
+                mxik(group, uzbek).stream().filter(item -> item.code().startsWith(group)).forEach(result::add);
+            } catch (IOException unavailable) {
+                // Three ready codes are still useful. The empty field can be filled by hand.
+                if (result.isEmpty()) throw unavailable;
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    private static void add(List<CodeOption> result, String field, JsonNode entry) {
+        String code = entry.path("code").asText(""), name = entry.path("name").asText("");
+        if (CodeOption.valid(field, code) && !name.isBlank())
+            result.add(new CodeOption(field, code, name.substring(0, Math.min(name.length(), 260)), "ICPPA", null));
+    }
+
+    JsonNode describe(String query, boolean uzbek) throws IOException {
+        if (!searches.tryAcquire()) throw new IOException();
+        try {
+            var response = Jsoup.connect(ICPPA_SEARCH).timeout(9000).maxBodySize(1024 * 1024)
+                    .userAgent("SkladMarket/1.0").ignoreContentType(true).ignoreHttpErrors(true).followRedirects(false)
+                    .header("Content-Type", "application/json").header("Accept", "application/json")
+                    .requestBody(json.writeValueAsString(Map.of("text", query, "ui_lang", uzbek ? "oz" : "ru")))
+                    .method(Connection.Method.POST).execute();
+            buffer(response);
+            return parseJson(response);
+        } finally {
+            searches.release();
+        }
+    }
+
+    /** Soliq matches any fragment ("А4" finds chocolate), so keep only names that share a real word. */
+    public List<CodeOption> mxikByName(String query, boolean uzbek) throws IOException {
+        List<String> words = SearchWords.of(query);
+        if (words.isEmpty()) return List.of();
+        return mxik(String.join(" ", words), uzbek).stream()
+                .filter(item -> SearchWords.anySimilar(words, item.name())).toList();
+    }
+
+    List<CodeOption> mxik(String query, boolean uzbek) throws IOException {
         String url = SOLIQ + "?size=6&page=0&lang=" + (uzbek ? "uz_latn" : "ru") + "&search=" + encode(query);
         List<CodeOption> cached = soliq.getIfPresent(url);
         if (cached != null) return cached;
@@ -90,7 +202,7 @@ public class SellerDirectories {
 
     public List<CodeOption> related(String field, String code, String lang) throws IOException {
         if (!CodeOption.valid(field, code)) throw new IllegalArgumentException("Invalid code");
-        String locale = lang.equals("uz") ? "uz" : "ru";
+        String locale = lang.equals("uz") ? "oz" : "ru"; // "uz" on this site is Cyrillic.
         var response = fetch(ICPPA + locale + "?code=" + code + "&type=" + field, false);
         if (response.statusCode() != 200) throw new IOException();
         return relatedOptions(response.parse(), code);

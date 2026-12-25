@@ -32,6 +32,9 @@ eureka:
       defaultZone: http://127.0.0.1:8761/eureka/
 
 ai:
+  directories:
+    # Company search as the seller types uses Orginfo's public search page. Set false to use only the API key.
+    orginfo-public: ${AI_ORGINFO_PUBLIC_SEARCH:true}
   tenders:
     enabled: ${AI_TENDERS_ENABLED:false}
     sms-url: ${AI_TENDERS_SMS_URL:}

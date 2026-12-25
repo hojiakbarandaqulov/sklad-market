@@ -37,8 +37,9 @@ class TenderInventory {
             if (batch.total() != total || batch.items().size() != Math.min(total - seen.size(), 100))
                 throw incomplete();
             for (JsonNode row : batch.items()) {
-                if (!seen.add(row.path("id").asLong()) || !row.path("catalogCardAvailable").asBoolean()) throw incomplete();
-                if (row.path("availableQuantity").asDouble() <= 0) continue;
+                if (!seen.add(row.path("id").asLong())) throw incomplete();
+                // Stock whose catalog card was deleted has no name to match. It must not block the other products.
+                if (!row.path("catalogCardAvailable").asBoolean() || row.path("availableQuantity").asDouble() <= 0) continue;
                 JsonNode card = row.path("product");
                 long id = card.path("id").asLong();
                 if (id <= 0 || id != row.path("productId").asLong() || company != card.path("companyId").asLong())

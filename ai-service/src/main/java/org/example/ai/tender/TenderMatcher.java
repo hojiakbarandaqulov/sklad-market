@@ -12,6 +12,9 @@ final class TenderMatcher {
     private static final Set<String> STOP = Set.of("для", "или", "при", "закупка", "поставка", "товар", "услуги",
             "прочие", "работы", "олиш", "sotib", "olish", "uchun", "xaridi", "xarid", "bilan", "and", "the", "for");
     private static final Pattern TOKEN = Pattern.compile("[\\p{L}]+[0-9]*|[0-9]+(?:[.,][0-9]+)?");
+    private static final Pattern ENDING = Pattern.compile("(?:ьями|ями|ами|ыми|ими|ого|его|ому|ему|ьев|ья|ая|яя|ое|ее|ые|ие"
+            + "|ый|ий|ой|ей|ых|их|ую|юю|ов|ев|ом|ем|ам|ям|ах|ях|а|я|о|е|ы|и|у|ю|ь|lari|lar|лари|лар)$");
+    private static final Pattern SERVICE = Pattern.compile("услуг|ремонт|аренд|xizmat|хизмат|tamirlash|таъмирлаш");
     private static final Map<String, String> ALIASES = aliases();
     private final Map<String, List<Integer>> postings = new HashMap<>();
     private final List<Entry> documents = new ArrayList<>();
@@ -63,11 +66,14 @@ final class TenderMatcher {
                 .allMatch(spec -> target.specs().contains(spec) || entry.extraSpecs().contains(spec));
         var codes = entry.line().codes();
         String exact = null;
+        boolean related = false;
         for (var code : codes.entrySet()) {
             String own = product.codes().get(code.getKey());
             if (own == null) continue;
-            if (!own.equals(code.getValue())) return null;
-            exact = code.getKey();
+            if (own.equals(code.getValue())) exact = code.getKey();
+            // Sibling codes are variants of one product type; another class is another product.
+            else if (!productClass(own).equals(productClass(code.getValue()))) return null;
+            else related |= own.split("-")[0].equals(code.getValue().split("-")[0]);
         }
         Set<String> shared = new HashSet<>(query.words());
         shared.retainAll(target.words());
@@ -76,7 +82,12 @@ final class TenderMatcher {
         boolean sameName = !shared.isEmpty() && query.words().equals(target.words());
         // A single word in a long project title is weak evidence even if it is rare.
         boolean specific = sameSpecs && !shared.isEmpty() && target.words().size() <= 4;
-        if (exact == null && !sameName && !specific && (shared.size() < 2 || cosine < (sameCategory ? .53 : .63))) return null;
+        // "Задвижка стальная" fits a lot for "Задвижка", but not a lot for repairing one.
+        boolean contained = !shared.isEmpty() && Math.max(query.words().size(), target.words().size()) <= 3
+                && (shared.size() == query.words().size() || shared.size() == target.words().size())
+                && !SERVICE.matcher((entry.line().name() + " " + entry.line().category()).toLowerCase(Locale.ROOT)).find();
+        if (exact == null && !sameName && !specific && !contained && !(related && !shared.isEmpty())
+                && (shared.size() < 2 || cosine < (sameCategory ? .53 : .63))) return null;
         // A seller-entered code may rank a result, but cannot qualify it for SMS.
         boolean strong = !shared.isEmpty() && (sameName || cosine >= .63)
                 && (sameSpecs || query.specs().isEmpty() && target.specs().isEmpty() && entry.extraSpecs().isEmpty())
@@ -94,6 +105,11 @@ final class TenderMatcher {
             if (found.stream().anyMatch(value -> prefix(value).equals(prefix))) return true;
         }
         return false;
+    }
+
+    private static String productClass(String code) {
+        String digits = code.replaceAll("\\D", "");
+        return digits.substring(0, Math.min(4, digits.length()));
     }
 
     private static String prefix(String spec) {
@@ -119,9 +135,15 @@ final class TenderMatcher {
             if (Character.isDigit(token.charAt(token.length() - 1))) {
                 specs.add(token.replace('а','a').replace('м','m').replace('х','x'));
             }
-            else if (token.length() >= 3 && !STOP.contains(token)) words.add(ALIASES.getOrDefault(token, token));
+            else if (token.length() >= 3 && !STOP.contains(token)) words.add(ALIASES.getOrDefault(token, ALIASES.getOrDefault(stem(token), stem(token))));
         }
         return new Terms(words, specs);
+    }
+
+    /** Drops a grammatical ending, so "насосы" and "насос" are one word. */
+    private static String stem(String word) {
+        String stem = ENDING.matcher(word).replaceFirst("");
+        return stem.length() >= 4 ? stem : word;
     }
 
     private static Map<String, String> aliases() {
@@ -132,7 +154,7 @@ final class TenderMatcher {
                 "офисная офисной ofis office", "стальной стальная стальные polat steel",
                 "молоко sut milk", "вода воды suv water", "картон karton cardboard", "насос nasos pump")) {
             String[] tokens = group.split(" ");
-            for (String token : tokens) result.put(token, tokens[0]);
+            for (String token : tokens) result.put(token, stem(tokens[0]));
         }
         return result;
     }

@@ -62,6 +62,11 @@ class TenderTest {
                 """);
         when(warehouse.availableInventory(1,5,null)).thenReturn(new WarehouseClient.Page(List.of(row), 1));
         assertThat(inventory.snapshot(null, 5)).containsExactly(new TenderMatcher.Product(42,"Paper","",Map.of()));
+        JsonNode deleted = json.readTree("""
+                {"id":102,"productId":43,"catalogCardAvailable":false,"availableQuantity":3,"product":null}
+                """);
+        when(warehouse.availableInventory(1,5,null)).thenReturn(new WarehouseClient.Page(List.of(deleted, row), 2));
+        assertThat(inventory.snapshot(null, 5)).hasSize(1);
         when(warehouse.availableInventory(1,6,null)).thenReturn(new WarehouseClient.Page(List.of(row), 1));
         assertThatThrownBy(() -> inventory.snapshot(null, 6)).isInstanceOf(GatewayUnavailableException.class);
         when(warehouse.availableInventory(1,5,null)).thenReturn(new WarehouseClient.Page(List.of(row), 2));
@@ -123,6 +128,23 @@ class TenderTest {
         assertThat(result.keySet()).containsExactlyInAnyOrder(1L, 4L);
         assertThat(result.get(1L).getFirst().score()).isEqualTo(100);
         assertThat(result.get(4L).getFirst().reason()).isEqualTo("name");
+    }
+
+    @Test
+    void wordFormsAndSiblingCodesMatchButServicesAndOtherProductClassesDoNot() {
+        var model = new TenderMatcher(List.of(
+                lot(1, "Насосы центробежные", Map.of("enkt", "28.13.14.110-00010")),
+                lot(2, "Задвижка", Map.of("enkt", "28.14.13.120-00001")),
+                lot(3, "Ремонт насоса", Map.of()),
+                lot(4, "Труба стальная", Map.of("enkt", "24.20.13.120-00001"))));
+        var hits = model.match(List.of(
+                new TenderMatcher.Product(1, "Насос центробежный", "", Map.of("enkt", "28.13.14.110-00002")),
+                new TenderMatcher.Product(2, "Задвижка стальная", "", Map.of()),
+                new TenderMatcher.Product(3, "Насос", "", Map.of()),
+                new TenderMatcher.Product(4, "Труба", "", Map.of("enkt", "22.21.21.530-00001"))));
+        assertThat(hits.keySet()).containsExactlyInAnyOrder(1L, 2L);
+        assertThat(hits.get(1L)).extracting(TenderMatcher.Hit::productId).containsExactlyInAnyOrder(1L, 3L);
+        assertThat(hits.get(2L).getFirst().score()).isLessThan(90);
     }
 
     static TenderLot lot(long id, String title, Map<String,String> codes) {

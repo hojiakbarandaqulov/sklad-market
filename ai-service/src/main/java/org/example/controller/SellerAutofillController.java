@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import org.example.ai.LocaleNormalizer;
 import org.example.ai.autofill.ClassifierLinks;
+import org.example.ai.autofill.ClassifierSearch;
 import org.example.ai.autofill.CodeOption;
 import org.example.ai.autofill.ProductReference;
 import org.example.ai.autofill.SellerDirectories;
@@ -14,6 +15,7 @@ import org.example.ai.guardrail.RpmRateLimiter;
 import org.example.dto.ApiResponse;
 import org.example.security.AiSecurityUtil;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
@@ -30,13 +32,15 @@ public class SellerAutofillController {
     private final ProductReference catalog;
     private final SellerDirectories directories;
     private final ClassifierLinks links;
+    private final ClassifierSearch search;
     private final RpmRateLimiter limiter;
 
     public SellerAutofillController(@Lazy ProductReference catalog, SellerDirectories directories,
-                                    ClassifierLinks links, RpmRateLimiter limiter) {
+                                    ClassifierLinks links, ClassifierSearch search, RpmRateLimiter limiter) {
         this.catalog = catalog;
         this.directories = directories;
         this.links = links;
+        this.search = search;
         this.limiter = limiter;
     }
 
@@ -46,8 +50,8 @@ public class SellerAutofillController {
         String query = checked(request.query());
         boolean uz = LocaleNormalizer.normalize(language).equals("uz");
         if (request.external()) {
-            limit("soliq", 12);
-            return ApiResponse.successResponse(directories.mxik(query, uz));
+            limit("suggest", 30);
+            return ApiResponse.successResponse(search.suggest(query, uz));
         }
         limit("catalog", 90);
         return ApiResponse.successResponse(catalog.search(query, uz));
@@ -69,7 +73,7 @@ public class SellerAutofillController {
             @RequestHeader(value = "Accept-Language", required = false) String language) throws IOException {
         String query = checked(request.query());
         if (query.matches("[0-9 ]+") && !query.matches("[0-9]{9}")) throw new IllegalArgumentException("Invalid TIN");
-        limit("orginfo", 5);
+        limit("orginfo", 40);
         return ApiResponse.successResponse(directories.companies(query, LocaleNormalizer.normalize(language)));
     }
 
@@ -83,6 +87,13 @@ public class SellerAutofillController {
     private void limit(String scope, int rpm) {
         if (!limiter.tryConsume(scope + ":" + AiSecurityUtil.requireSub(), rpm))
             throw new AiChatException(AiErrorCode.RATE_LIMITED, "Please try again later.");
+    }
+
+    // Its cause is an IOException, which must not be reported as a provider outage.
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    @ResponseStatus(org.springframework.http.HttpStatus.BAD_REQUEST)
+    public ApiResponse<Void> unreadable() {
+        return ApiResponse.errorResponse("Invalid request");
     }
 
     @ExceptionHandler(IOException.class)
