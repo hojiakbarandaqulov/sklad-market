@@ -9,36 +9,7 @@
     <option name="/Default/RiderDebugger/RiderRestoreDecompile/RestoreDecompileSetting/@EntryValue" value="false" type="bool" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="db21a683-eacb-49fd-afa4-a62f94ff9031" name="Changes" comment="Switch advanced seller assistance to Gemini Helium">
-      <change afterPath="$PROJECT_DIR$/company-service/src/main/java/org/example/controller/CompanyProfileDocumentController.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/company-service/src/main/java/org/example/dto/CompanyProfileDocumentRequest.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/company-service/src/main/java/org/example/dto/CompanyProfileDocumentResponse.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/company-service/src/main/java/org/example/entity/CompanyProfileDocument.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/company-service/src/main/java/org/example/enums/ProfileDocumentType.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/company-service/src/main/java/org/example/exp/CompanyProfileDocumentException.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/company-service/src/main/java/org/example/exp/handle/CompanyProfileDocumentExceptionHandler.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/company-service/src/main/java/org/example/repository/CompanyProfileDocumentRepository.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/company-service/src/main/java/org/example/service/CompanyProfileDocumentService.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/company-service/src/main/java/org/example/service/impl/CompanyProfileDocumentServiceImpl.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/company-service/src/main/resources/db/migration/V12__add_company_profile_documents.sql" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/company-service/src/test/java/org/example/service/CompanyProfileDocumentApiTest.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/company-service/src/test/java/org/example/service/CompanyProfileDocumentTest.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/ai-service/TENDERS.md" beforeDir="false" afterPath="$PROJECT_DIR$/ai-service/TENDERS.md" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/ai-service/src/main/java/org/example/ai/tender/TenderService.java" beforeDir="false" afterPath="$PROJECT_DIR$/ai-service/src/main/java/org/example/ai/tender/TenderService.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/ai-service/src/main/java/org/example/ai/tender/TenderSms.java" beforeDir="false" afterPath="$PROJECT_DIR$/ai-service/src/main/java/org/example/ai/tender/TenderSms.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/ai-service/src/main/java/org/example/ai/tender/TenderStore.java" beforeDir="false" afterPath="$PROJECT_DIR$/ai-service/src/main/java/org/example/ai/tender/TenderStore.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/ai-service/src/main/java/org/example/ai/tender/UzexClient.java" beforeDir="false" afterPath="$PROJECT_DIR$/ai-service/src/main/java/org/example/ai/tender/UzexClient.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/ai-service/src/main/java/org/example/controller/TenderController.java" beforeDir="false" afterPath="$PROJECT_DIR$/ai-service/src/main/java/org/example/controller/TenderController.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/ai-service/src/test/java/org/example/ai/tender/TenderControllerTest.java" beforeDir="false" afterPath="$PROJECT_DIR$/ai-service/src/test/java/org/example/ai/tender/TenderControllerTest.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/ai-service/src/test/java/org/example/ai/tender/TenderDatabaseChecks.java" beforeDir="false" afterPath="$PROJECT_DIR$/ai-service/src/test/java/org/example/ai/tender/TenderDatabaseChecks.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/ai-service/src/test/java/org/example/ai/tender/TenderTest.java" beforeDir="false" afterPath="$PROJECT_DIR$/ai-service/src/test/java/org/example/ai/tender/TenderTest.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/company-service/src/main/java/org/example/config/SecurityConfig.java" beforeDir="false" afterPath="$PROJECT_DIR$/company-service/src/main/java/org/example/config/SecurityConfig.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/company-service/src/main/resources/messages/message_en.properties" beforeDir="false" afterPath="$PROJECT_DIR$/company-service/src/main/resources/messages/message_en.properties" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/company-service/src/main/resources/messages/message_ru.properties" beforeDir="false" afterPath="$PROJECT_DIR$/company-service/src/main/resources/messages/message_ru.properties" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/company-service/src/main/resources/messages/message_uz.properties" beforeDir="false" afterPath="$PROJECT_DIR$/company-service/src/main/resources/messages/message_uz.properties" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/docker-compose.yml" beforeDir="false" afterPath="$PROJECT_DIR$/docker-compose.yml" afterDir="false" />
-    </list>
+    <list default="true" id="db21a683-eacb-49fd-afa4-a62f94ff9031" name="Changes" comment="Switch advanced seller assistance to Gemini Helium" />
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
@@ -1205,7 +1176,7 @@
                   <entry key="branch">
                     <value>
                       <list>
-                        <option value="main" />
+                        <option value="origin/frontend" />
                       </list>
                     </value>
                   </entry>
@@ -1241,9 +1212,9 @@
     <MESSAGE value="company service bug fix&#10;&#10;Signed-off-by: Xojiakbar Andaqulov &lt;hojiakbarandaqulov5@gmail.com&gt;" />
     <MESSAGE value="Merge remote-tracking branch 'origin/main'&#10;&#10;# Conflicts:&#10;#&#9;company-service/src/main/resources/db/migration/V8__customer_tax_identity.sql" />
     <MESSAGE value="Merge remote-tracking branch 'origin/feature/ai-warehouse'&#10;&#10;Signed-off-by: Xojiakbar Andaqulov &lt;hojiakbarandaqulov5@gmail.com&gt;" />
-    <MESSAGE value="Switch advanced seller assistance to Gemini Helium" />
     <MESSAGE value="Merge remote-tracking branch 'origin/feature/ai-warehouse'" />
-    <option name="LAST_COMMIT_MESSAGE" value="Merge remote-tracking branch 'origin/feature/ai-warehouse'" />
+    <MESSAGE value="Switch advanced seller assistance to Gemini Helium" />
+    <option name="LAST_COMMIT_MESSAGE" value="Switch advanced seller assistance to Gemini Helium" />
   </component>
   <component name="VgoProject">
     <settings-migrated>true</settings-migrated>

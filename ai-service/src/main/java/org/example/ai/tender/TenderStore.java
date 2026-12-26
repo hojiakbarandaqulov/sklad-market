@@ -215,6 +215,18 @@ class TenderStore {
         return new Feed(cards, stale, pending, smsAvailable, sms);
     }
 
+    Feed all(Owner owner, boolean smsAvailable) {
+        var cards = db.query("""
+                SELECT l.detail,coalesce(m.seen,false),coalesce(m.saved,false) FROM ai_tender_lot l
+                LEFT JOIN ai_tender_match m ON m.lot_id=l.id AND m.owner_sub=? AND m.company_id=?
+                WHERE l.active AND l.deadline>now() AND l.detail IS NOT NULL ORDER BY l.deadline,l.id
+                """, (r,i) -> new Card(decode(r.getString(1), TenderLot.class), List.of(),
+                r.getBoolean(2), r.getBoolean(3)), owner.sub(), owner.company());
+        boolean stale = db.queryForObject("SELECT EXISTS(SELECT FROM ai_tender_feed WHERE scanned_at IS NULL OR scanned_at<now()-interval '15 minutes')", Boolean.class);
+        int pending = db.queryForObject("SELECT count(*) FROM ai_tender_lot WHERE active AND deadline>now() AND detail IS NULL", Integer.class);
+        return new Feed(cards, stale, pending, smsAvailable, false);
+    }
+
     boolean view(Owner owner, long id, Boolean saved) {
         return db.update("""
                 UPDATE ai_tender_match m SET seen=true,saved=coalesce(?,saved),sms_due=NULL
