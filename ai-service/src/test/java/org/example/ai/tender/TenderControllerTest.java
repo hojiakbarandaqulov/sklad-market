@@ -75,6 +75,19 @@ class TenderControllerTest {
     }
 
     @Test
+    void allSearchFindsCyrillicLotWithoutReadingWarehouseStock() throws Exception {
+        var owner = new TenderStore.Owner("seller", 41);
+        when(inventory.owner(any())).thenReturn(owner);
+        var lot = TenderTest.lot(21, "Арматура стальная", Map.of());
+        when(store.all(owner, false)).thenReturn(new TenderService.Feed(
+                List.of(new TenderService.Card(lot, List.of(), false, false)), false, 0, false, false));
+        mvc.perform(get(ROOT).param("scope", "all").param("q", "armatura").with(role("SELLER")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.items[0].lot.id").value(21));
+        verify(inventory, never()).snapshot(any(), anyLong());
+        verify(store, never()).sync(any(), any());
+    }
+
+    @Test
     void ignoresClientSuppliedOwnerAndUsesAuthenticatedWarehouse() throws Exception {
         var owner = new TenderStore.Owner("seller", 41);
         when(inventory.owner(argThat(ctx -> ctx.userSub().equals("seller")))).thenReturn(owner);
@@ -91,6 +104,6 @@ class TenderControllerTest {
         mvc.perform(put(ROOT + "/sms?enabled=false").with(role("SELLER")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data").value(false));
         verify(sms).consent(owner, false);
-        verify(inventory).snapshot(any(), eq(41L));
+        verify(inventory, never()).snapshot(any(), eq(41L));
     }
 }

@@ -27,8 +27,9 @@ public class TenderController {
     }
 
     @GetMapping
-    public ApiResponse<TenderService.Feed> feed() {
-        return ApiResponse.successResponse(tenders.feed(context(true)));
+    public ApiResponse<TenderService.Feed> feed(@RequestParam(defaultValue = "") String q,
+            @RequestParam(defaultValue = "matched") String scope) {
+        return ApiResponse.successResponse(tenders.search(context(false), q, scope));
     }
 
     @GetMapping("/unread")

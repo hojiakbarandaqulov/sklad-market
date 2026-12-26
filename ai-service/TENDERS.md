@@ -16,6 +16,14 @@
 
 ## API
 
+Search supports `GET /api/v1/ai/seller/tenders?q=armatura&scope=all`.
+`scope=matched` (default) searches stock matches. `scope=all` searches all active, detailed
+UZEX lots collected by this service, independently of available stock. A seller-owned company
+is still required. Search includes lot title, lines, codes, buyer, region and number; Latin/Cyrillic
+names and common word endings are normalized. `q` is limited to 160 characters.
+No new migration is needed. Nonmatched lots in the all view are read-only; saving/view markers
+continue to apply to the seller's matched lots. This is not a live search across other tender platforms.
+
 All requests require a seller token. The prefix is `/api/v1/ai/seller/tenders`. Responses use the existing ApiResponse wrapper.
 
 | Method | Suffix | Effect |

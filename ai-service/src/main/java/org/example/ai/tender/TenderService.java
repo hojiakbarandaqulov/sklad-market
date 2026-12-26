@@ -42,6 +42,17 @@ public class TenderService {
         return store.feed(match(context, true), sms.available());
     }
 
+    public Feed search(ToolExecutionContext context, String q, String scope) {
+        if (q.length() > 160 || q.chars().anyMatch(Character::isISOControl)
+                || !List.of("matched", "all").contains(scope)) throw new IllegalArgumentException("Invalid tender search");
+        // Umumiy qidiruv omborning ishlashiga bog'lanmaydi, lekin sotuvchi egaligi tekshiriladi.
+        Feed result = scope.equals("all") ? store.all(owner(context), sms.available())
+                : store.feed(match(context, false), sms.available());
+        var terms = TenderSearch.normalize(q).split("\\s+");
+        return new Feed(result.items().stream().filter(card -> TenderSearch.matches(card, terms)).toList(),
+                result.stale(), result.pending(), result.smsAvailable(), result.smsEnabled());
+    }
+
     public int unread(ToolExecutionContext context) {
         return enabled ? store.unread(match(context, false)) : 0;
     }
