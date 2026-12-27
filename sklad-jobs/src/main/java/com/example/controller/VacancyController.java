@@ -82,7 +82,8 @@ public class VacancyController {
         return vacancyService.archiveExtVacancy(vacancyId, language);
     }
 
-    @PreAuthorize("hasRole('ADMIN')")
+    // Super admin ham moderatsiya navbatini ko'rishi mumkin.
+    @PreAuthorize("hasAnyRole('ADMIN','SUPER_ADMIN')")
     @GetMapping("admin/moderation-queue")
     public ApiResponse<PageImpl<VacancyDTO>> moderationQueue(
             @RequestParam(defaultValue = "1") int page,
@@ -91,7 +92,7 @@ public class VacancyController {
         return ApiResponse.successResponse(vacancyService.getModerationQueue(page, perPage, language));
     }
 
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN','SUPER_ADMIN')")
     @PostMapping("admin/{vacancyId}/moderation")
     public ApiResponse<String> vacancyModeration(@PathVariable Long vacancyId,
                                                  @RequestBody @Valid VacancyModerationComment vacancyModerationComment,
