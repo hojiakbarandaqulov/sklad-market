@@ -31,4 +31,10 @@ public class OrderPayment {
     private Long createdBy;
     @Column(nullable = false)
     private Instant createdAt;
+
+    @Column(nullable = false, length = 16)
+    private String reviewStatus = "CONFIRMED";
+
+    @Column(nullable = false)
+    private int receiptCount;
 }

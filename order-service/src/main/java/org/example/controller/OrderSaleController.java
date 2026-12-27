@@ -16,6 +16,37 @@ import org.springframework.web.bind.annotation.*;
 public class OrderSaleController {
     private final OrderSaleService service;
 
+    @GetMapping("/my-debts")
+    @PreAuthorize("hasAnyRole('BUYER','SELLER')")
+    public ApiResponse<java.util.List<OrderPaymentsResponse>> myDebts(
+            @RequestHeader(value = "Accept-Language", defaultValue = "UZ") AppLanguage language) {
+        return ApiResponse.successResponse(service.myDebts(language));
+    }
+
+    @PostMapping(value = "/{id}/payment-claims", consumes = "multipart/form-data")
+    @PreAuthorize("hasAnyRole('BUYER','SELLER')")
+    public ApiResponse<OrderPaymentsResponse> submit(@PathVariable Long id,
+            @Valid @ModelAttribute BuyerPaymentRequest request,
+            @RequestHeader(value = "Accept-Language", defaultValue = "UZ") AppLanguage language) {
+        return ApiResponse.successResponse(service.submitPayment(id, request, language));
+    }
+
+    @PostMapping("/{id}/payment-claims/{paymentId}/review")
+    @PreAuthorize("hasRole('SELLER')")
+    public ApiResponse<OrderPaymentsResponse> review(@PathVariable Long id, @PathVariable Long paymentId,
+            @Valid @RequestBody BuyerPaymentRequest.Review request,
+            @RequestHeader(value = "Accept-Language", defaultValue = "UZ") AppLanguage language) {
+        return ApiResponse.successResponse(service.reviewPayment(id, paymentId, request.approved(), language));
+    }
+
+    @GetMapping("/{id}/payment-claims/{paymentId}/receipts/{index}")
+    @PreAuthorize("hasAnyRole('BUYER','SELLER')")
+    public org.springframework.http.ResponseEntity<byte[]> receipt(@PathVariable Long id,
+            @PathVariable Long paymentId, @PathVariable int index,
+            @RequestHeader(value = "Accept-Language", defaultValue = "UZ") AppLanguage language) {
+        return service.receipt(id, paymentId, index, language);
+    }
+
     @GetMapping("/{id}/payments")
     @PreAuthorize("hasAnyRole('BUYER','SELLER')")
     public ApiResponse<OrderPaymentsResponse> payments(@PathVariable Long id,

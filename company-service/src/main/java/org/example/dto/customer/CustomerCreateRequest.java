@@ -11,6 +11,9 @@ public class CustomerCreateRequest {
     @NotNull @Positive
     private Long companyId;
 
+    @Positive
+    private Long leadId;
+
     @NotBlank @Size(max = 255)
     private String name;
 

@@ -18,7 +18,8 @@ public record OrderPaymentsResponse(
         BigDecimal paidAmount,
         BigDecimal remainingAmount,
         String paymentStatus,
-        List<Payment> payments
+        List<Payment> payments,
+        String companyName
 ) {
     public record Payment(
             Long id,
@@ -26,6 +27,7 @@ public record OrderPaymentsResponse(
             BigDecimal amount,
             SaleRequest.PaymentMethod paymentMethod,
             Instant createdAt,
-            List<String> attachmentIds
+            List<String> attachmentIds,
+            int receiptCount
     ) {}
 }

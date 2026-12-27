@@ -8,6 +8,8 @@ import lombok.Setter;
 @Table(name="order_invoices")
 public class OrderInvoice {
     @Id private Long orderId;
+    // Sotuv paytidagi qarzdor. Qo'lda yaratilgan buyurtmada buyerId sotuvchining IDsi bo'lishi mumkin.
+    private Long debtorId;
     @Column(nullable=false,length=128)
     private String idempotencyKey;
     @Column(nullable=false,length=64)

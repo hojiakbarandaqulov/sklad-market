@@ -14,6 +14,8 @@ import java.util.Optional;
 
 public interface CustomerRepository extends JpaRepository<Customer, Long> {
     Optional<Customer> findByIdAndDeletedFalse(Long id);
+    List<Customer> findByBuyerIdAndDeletedFalseOrderByIdDesc(Long buyerId);
+    Optional<Customer> findByIdAndBuyerIdAndDeletedFalse(Long id, Long buyerId);
 
     String FILTERS = """
             from Customer c

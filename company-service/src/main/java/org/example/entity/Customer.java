@@ -29,6 +29,9 @@ public class Customer extends BaseEntity {
 
     private Integer paymentTermDays;
 
+    // Xaridor profili faqat sotuvchining arizasidan olinadi.
+    private Long buyerId;
+
     private String contractAttachId;
     private String contractFileName;
     private String contractContentType;

@@ -82,7 +82,8 @@ class CustomerServiceTest {
     private final FileClient files = mock(FileClient.class);
     private final OrderClient orderClient = mock(OrderClient.class);
     private final ResourceBundleService messageService = mock(ResourceBundleService.class);
-    private final CustomerService service = new CustomerServiceImpl(customers, companies, files, orderClient, messageService);
+    private final org.example.config.internal.CustomerLeadClient leads = mock(org.example.config.internal.CustomerLeadClient.class);
+    private final CustomerService service = new CustomerServiceImpl(customers, companies, files, orderClient, leads, messageService);
     private Company company;
     private Customer customer;
     private final MockMultipartFile pdf = new MockMultipartFile("file", "contract.pdf", "application/pdf", "%PDF-1.7".getBytes());
@@ -144,6 +145,28 @@ class CustomerServiceTest {
     void cleanup() {
         TransactionSynchronizationManager.clearSynchronization();
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void linksOnlyTheBuyerFromAnOwnedLeadAndPreventsReassignment() {
+        var request = new CustomerCreateRequest();
+        request.setCompanyId(7L);
+        request.setName("Baraka");
+        request.setContractNumber("SH-1");
+        request.setLeadId(12L);
+        when(leads.get(12L, "Bearer test")).thenReturn(ApiResponse.successResponse(
+                new org.example.config.internal.CustomerLeadClient.Lead(12L, 44L, 10L, 9L)));
+        assertEquals(409, assertThrows(CustomerException.class,
+                () -> service.create(request, null, AppLanguage.UZ)).getStatus());
+        when(leads.get(12L, "Bearer test")).thenReturn(ApiResponse.successResponse(
+                new org.example.config.internal.CustomerLeadClient.Lead(12L, 44L, 10L, 7L)));
+        assertEquals(44L, service.create(request, null, AppLanguage.UZ).buyerId());
+        customer.setBuyerId(45L);
+        assertEquals(409, assertThrows(CustomerException.class,
+                () -> service.linkBuyer(101L, 12L, AppLanguage.UZ)).getStatus());
+        assertEquals(404, assertThrows(CustomerException.class,
+                () -> service.myContractFile(101L, AppLanguage.UZ)).getStatus());
+        verify(files, never()).open(anyString());
     }
 
     @Test

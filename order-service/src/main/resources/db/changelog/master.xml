@@ -45,4 +45,5 @@
     <include file="004-reserved-sale-terms.xml" relativeToChangelogFile="true"/>
     <include file="005-order-buyer-selection.xml" relativeToChangelogFile="true"/>
     <include file="006-order-payments.xml" relativeToChangelogFile="true"/>
+    <include file="007-buyer-payments.xml" relativeToChangelogFile="true"/>
 </databaseChangeLog>

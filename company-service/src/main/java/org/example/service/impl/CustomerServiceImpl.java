@@ -4,6 +4,7 @@ import feign.FeignException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.example.config.internal.FileClient;
+import org.example.config.internal.CustomerLeadClient;
 import org.example.config.internal.OrderClient;
 import org.example.dto.ApiResponse;
 import org.example.dto.attach.AttachDto;
@@ -58,6 +59,7 @@ public class CustomerServiceImpl implements CustomerService {
     private final CompanyRepository companies;
     private final FileClient files;
     private final OrderClient orderClient;
+    private final CustomerLeadClient leads;
     private final ResourceBundleService messageService;
 
     @Override
@@ -68,6 +70,10 @@ public class CustomerServiceImpl implements CustomerService {
         requireOwner(company, language);
         Customer customer = new Customer();
         customer.setCompany(company);
+
+        if (request.getLeadId() != null) {
+            bindBuyer(customer, request.getLeadId(), language);
+        }
         customer.setName(request.getName().strip());
         customer.setContractNumber(request.getContractNumber().strip());
         customer.setPhone(normalizePhone(request.getPhone()));
@@ -217,7 +223,10 @@ public class CustomerServiceImpl implements CustomerService {
 
     @Override
     public ResponseEntity<byte[]> downloadContract(Long id, AppLanguage language) {
-        Customer customer = ownedCustomer(id, language);
+        return contractFile(ownedCustomer(id, language), language);
+    }
+
+    private ResponseEntity<byte[]> contractFile(Customer customer, AppLanguage language) {
         if (customer.getContractAttachId() == null) {
             throw new CustomerException(404, messageService.getMessage("customer.contract.not.found", language));
         }
@@ -236,6 +245,60 @@ public class CustomerServiceImpl implements CustomerService {
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline()
                         .filename(customer.getContractFileName(), StandardCharsets.UTF_8).build().toString())
                 .body(result.getBody());
+    }
+
+    private Long buyerProfile(AppLanguage language) {
+        Long buyerId = SpringSecurityUtil.getProfileId();
+        if (buyerId == null || buyerId <= 0) {
+            throw new CustomerException(401, messageService.getMessage("customer.profile.required", language));
+        }
+        return buyerId;
+    }
+
+    @Override
+    public java.util.List<BuyerContract> myContracts(AppLanguage language) {
+        return customers.findByBuyerIdAndDeletedFalseOrderByIdDesc(buyerProfile(language)).stream()
+                .map(customer -> {
+                    BuyerContract.ContractFile file = customer.getContractAttachId() == null ? null
+                            : new BuyerContract.ContractFile(customer.getContractFileName());
+                    return new BuyerContract(customer.getId(), customer.getCompany().getName(),
+                            customer.getContractNumber(), file);
+                }).toList();
+    }
+
+    @Override
+    public ResponseEntity<byte[]> myContractFile(Long id, AppLanguage language) {
+        Customer customer = customers.findByIdAndBuyerIdAndDeletedFalse(id, buyerProfile(language))
+                .orElseThrow(() -> new CustomerException(404, messageService.getMessage("customer.not.found", language)));
+        return contractFile(customer, language);
+    }
+
+    @Override
+    @Transactional
+    public CustomerResponse linkBuyer(Long id, Long leadId, AppLanguage language) {
+        Customer customer = ownedCustomer(id, language);
+        bindBuyer(customer, leadId, language);
+        return response(customers.saveAndFlush(customer));
+    }
+
+    private void bindBuyer(Customer customer, Long leadId, AppLanguage language) {
+        var jwt = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+        ApiResponse<CustomerLeadClient.Lead> result;
+        try {
+            result = leads.get(leadId, "Bearer " + jwt.getToken().getTokenValue());
+        } catch (FeignException ex) {
+            throw new CustomerException(ex.status() == 404 ? 404 : 502,
+                    messageService.getMessage("customer.lead.invalid", language));
+        }
+        var lead = result == null || !Boolean.TRUE.equals(result.getSuccess()) ? null : result.getData();
+        Company company = customer.getCompany();
+        if (lead == null || !leadId.equals(lead.id()) || !company.getId().equals(lead.companyId())
+                || !company.getOwnerUserId().equals(lead.sellerId()) || lead.buyerId() == null
+                || lead.buyerId() <= 0 || lead.buyerId().equals(lead.sellerId())
+                || (customer.getBuyerId() != null && !customer.getBuyerId().equals(lead.buyerId()))) {
+            throw new CustomerException(409, messageService.getMessage("customer.lead.invalid", language));
+        }
+        customer.setBuyerId(lead.buyerId());
     }
 
     private Customer ownedCustomer(Long id, AppLanguage language) {
@@ -348,7 +411,8 @@ public class CustomerServiceImpl implements CustomerService {
                 amountByCurrency,
                 debt == null ? null : debt.getNearestDueDate(),
                 unpaidInvoiceCount,
-                customer.getStir()
+                customer.getStir(),
+                customer.getBuyerId()
             );
     }
 }

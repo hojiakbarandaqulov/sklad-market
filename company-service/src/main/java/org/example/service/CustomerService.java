@@ -10,6 +10,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.multipart.MultipartFile;
 
 public interface CustomerService {
+    java.util.List<org.example.dto.customer.BuyerContract> myContracts(AppLanguage language);
+    ResponseEntity<byte[]> myContractFile(Long id, AppLanguage language);
+    CustomerResponse linkBuyer(Long id, Long leadId, AppLanguage language);
+
     CustomerDetailsResponse details(Long id, AppLanguage language);
 
     CustomerResponse create(CustomerCreateRequest request, MultipartFile file, AppLanguage language);

@@ -9,9 +9,9 @@ public interface SaleCustomerClient {
     Envelope get(@PathVariable("id") Long id, @RequestHeader("Authorization") String auth);
     record Envelope(Boolean success, Customer data) {}
     @com.fasterxml.jackson.annotation.JsonIgnoreProperties("customerType")
-    record Customer(Long id, Long companyId, String name, String phone, String contractNumber, Integer paymentTermDays, String stir) {
+    record Customer(Long id, Long companyId, String name, String phone, String contractNumber, Integer paymentTermDays, String stir, Long buyerId) {
         public Customer(Long id, Long companyId, String name, String phone, String contractNumber, Integer paymentTermDays) {
-            this(id, companyId, name, phone, contractNumber, paymentTermDays, null);
+            this(id, companyId, name, phone, contractNumber, paymentTermDays, null, null);
         }
     }
 }

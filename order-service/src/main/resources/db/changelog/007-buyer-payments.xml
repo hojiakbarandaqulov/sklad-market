@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+    <changeSet id="007-buyer-payments" author="sklad">
+        <addColumn tableName="order_invoices">
+            <column name="debtor_id" type="BIGINT"/>
+        </addColumn>
+        <createIndex tableName="order_invoices" indexName="idx_invoice_debtor">
+            <column name="debtor_id"/>
+        </createIndex>
+        <addColumn tableName="order_payments">
+            <column name="review_status" type="VARCHAR(16)" defaultValue="CONFIRMED">
+                <constraints nullable="false"/>
+            </column>
+            <column name="receipt_count" type="INTEGER" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <createTable tableName="buyer_payment_receipts">
+            <column name="payment_id" type="BIGINT"><constraints nullable="false"/></column>
+            <column name="position_no" type="INTEGER"><constraints nullable="false"/></column>
+            <column name="mime_type" type="VARCHAR(32)"><constraints nullable="false"/></column>
+            <column name="content" type="BYTEA"><constraints nullable="false"/></column>
+        </createTable>
+        <addPrimaryKey tableName="buyer_payment_receipts" columnNames="payment_id,position_no" constraintName="pk_buyer_receipt"/>
+        <addForeignKeyConstraint baseTableName="buyer_payment_receipts" baseColumnNames="payment_id"
+                referencedTableName="order_payments" referencedColumnNames="id"
+                constraintName="fk_buyer_receipt_payment" onDelete="CASCADE"/>
+    </changeSet>
+</databaseChangeLog>

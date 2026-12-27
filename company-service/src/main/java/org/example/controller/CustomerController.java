@@ -26,6 +26,27 @@ import org.springframework.web.multipart.MultipartFile;
 public class CustomerController {
     private final CustomerService service;
 
+    @GetMapping("/my-contracts")
+    @PreAuthorize("hasAnyRole('BUYER','SELLER')")
+    public ApiResponse<java.util.List<BuyerContract>> myContracts(
+            @RequestHeader(value = "Accept-Language", defaultValue = "UZ") AppLanguage language) {
+        return ApiResponse.successResponse(service.myContracts(language));
+    }
+
+    @GetMapping("/my-contracts/{id}/file")
+    @PreAuthorize("hasAnyRole('BUYER','SELLER')")
+    public ResponseEntity<byte[]> myContractFile(@PathVariable @Positive Long id,
+            @RequestHeader(value = "Accept-Language", defaultValue = "UZ") AppLanguage language) {
+        return service.myContractFile(id, language);
+    }
+
+    @PostMapping("/{id}/link-buyer")
+    public ApiResponse<CustomerResponse> linkBuyer(@PathVariable @Positive Long id,
+            @RequestParam @Positive Long leadId,
+            @RequestHeader(value = "Accept-Language", defaultValue = "UZ") AppLanguage language) {
+        return ApiResponse.successResponse(service.linkBuyer(id, leadId, language));
+    }
+
     @GetMapping("/{id}/details")
     @Operation(summary = "Mijoz shartnomasi, sotuvlari, to'lovlari va qarz qoldig'i")
     public ApiResponse<CustomerDetailsResponse> details(

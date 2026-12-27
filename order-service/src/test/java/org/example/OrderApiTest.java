@@ -713,6 +713,37 @@ class OrderApiTest {
         }
     }
 
+    @Test
+    void buyerReceiptIsPrivateAndOnlySellerApprovalReducesDebt() throws Exception {
+        long id = creditInvoiceWithPrepayment();
+        String path = root(id) + "/payment-claims";
+        var file = new org.springframework.mock.web.MockMultipartFile("files", "receipt.pdf", "application/pdf",
+                "%PDF-1.7 receipt".getBytes(StandardCharsets.UTF_8));
+        java.util.function.Supplier<MockHttpServletRequestBuilder> request = () -> multipart(path)
+                .file(file).param("idempotencyKey", "claim-1").param("amount", "5000").param("paymentMethod", "TRANSFER");
+        call(request.get(), "other", 403);
+        var pending = data(call(request.get(), "buyer", 200));
+        assertThat(pending.path("remainingAmount").decimalValue()).isEqualByComparingTo("12000");
+        var claim = pending.path("payments").get(1);
+        assertThat(claim.path("type").asText()).isEqualTo("PENDING");
+        assertThat(claim.path("receiptCount").asInt()).isEqualTo(1);
+        call(request.get(), "buyer", 200);
+        assertThat(data(call(get("/api/v1/orders/my-debts"), "other", 200)).size()).isZero();
+        assertThat(data(call(get("/api/v1/orders/my-debts"), "buyer", 200)).get(0)
+                .path("remainingAmount").decimalValue()).isEqualByComparingTo("12000");
+        String entry = path + "/" + claim.path("id").asLong();
+        call(get(entry + "/receipts/0"), "other", 403);
+        call(get(entry + "/receipts/0"), "stranger", 403);
+        assertThat(call(get(entry + "/receipts/0"), "seller", 200).getResponse().getContentAsByteArray())
+                .isEqualTo(file.getBytes());
+        call(post(entry + "/review").content("{\"approved\":true}"), "buyer", 403);
+        call(post(entry + "/review").content("{\"approved\":true}"), "stranger", 403);
+        call(post(entry + "/review").content("{\"approved\":true}"), "seller", 200);
+        var paid = data(call(post(entry + "/review").content("{\"approved\":true}"), "seller", 200));
+        assertThat(paid.path("remainingAmount").decimalValue()).isEqualByComparingTo("7000");
+        call(post(entry + "/review").content("{\"approved\":false}"), "seller", 409);
+    }
+
     private long creditInvoiceWithPrepayment() throws Exception {
         long orderId = create("payment-history-order", "2");
         when(saleCustomers.get(5L, "Bearer seller")).thenReturn(new SaleCustomerClient.Envelope(true,
@@ -1074,7 +1105,10 @@ class OrderApiTest {
     }
 
     private MvcResult call(MockHttpServletRequestBuilder request, String token, int expected) throws Exception {
-        request.contentType("application/json"); if(token != null) request.header("Authorization", "Bearer " + token);
+        if (!(request instanceof org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder)) {
+            request.contentType("application/json");
+        }
+        if(token != null) request.header("Authorization", "Bearer " + token);
         var result = mvc.perform(request).andReturn();
         assertThat(result.getResponse().getStatus()).describedAs(result.getResponse().getContentAsString()).isEqualTo(expected);
         return result;
