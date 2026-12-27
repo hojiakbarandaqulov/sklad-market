@@ -196,7 +196,7 @@ public class CatalogServiceImpl implements CatalogService {
     @Override
     public PageImpl<ProductDto> getPopularProduct(int page, int size) {
         Pageable pageable = PageRequest.of(page - 1, size);
-        Page<Product> products = productRepository.findByModerationStatusAndDeletedAtIsNullOrderByIsPromotedDescViewsCountCacheDesc(ProductModerationStatus.APPROVED, pageable);
+        Page<Product> products = productRepository.findByModerationStatusAndIsActiveTrueAndDeletedAtIsNullOrderByIsPromotedDescViewsCountCacheDesc(ProductModerationStatus.APPROVED, pageable);
         List<ProductDto> list = products.getContent().stream()
                 .map(this::toPopularProductResponse)
                 .collect(Collectors.toList());
