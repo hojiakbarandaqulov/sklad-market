@@ -44,7 +44,7 @@ class SellerAutofillControllerTest {
 
     @Test
     void unauthenticatedAndNonSellerCannotAccessAnyLookup() throws Exception {
-        for (String path : List.of("companies", "classify", "classify/related")) {
+        for (String path : List.of("companies", "classify", "classify/names", "classify/related")) {
             String url = "/api/v1/ai/seller/" + path;
             String body = """
                     {"query":"test","field":"skp","code":"17.12.14.0"}
@@ -61,6 +61,9 @@ class SellerAutofillControllerTest {
         mvc.perform(post("/api/v1/ai/seller/classify").with(role("SELLER"))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"query\":\"Бумага форматная белая\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].code").value("17.12.14.109-00001"));
+        mvc.perform(post("/api/v1/ai/seller/classify/names").with(role("SELLER"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"query\":\"Кресло офис\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].code").value("31.01.11.150-00006"));
         mvc.perform(post("/api/v1/ai/seller/companies").with(role("SELLER"))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"query\":\"1234\"}"))
                 .andExpect(status().isBadRequest());

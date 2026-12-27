@@ -57,6 +57,13 @@ public class SellerAutofillController {
         return ApiResponse.successResponse(catalog.search(query, uz));
     }
 
+    @PostMapping("/classify/names")
+    public ApiResponse<List<CodeOption>> names(@Valid @RequestBody Query request) {
+        String query = checked(request.query());
+        limit("names", 120);
+        return ApiResponse.successResponse(catalog.names(query));
+    }
+
     @PostMapping("/classify/related")
     public ApiResponse<ClassifierLinks.Result> related(@Valid @RequestBody Anchor anchor,
             @RequestHeader(value = "Accept-Language", required = false) String language) throws IOException {

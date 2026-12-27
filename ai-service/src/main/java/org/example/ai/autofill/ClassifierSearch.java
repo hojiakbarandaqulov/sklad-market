@@ -6,6 +6,7 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -26,21 +27,24 @@ public class ClassifierSearch {
     private static final TypeReference<List<CodeOption>> OPTIONS = new TypeReference<>() { };
     private final JdbcTemplate db;
     private final SellerDirectories directories;
+    private final ProductReference catalog;
     private final ObjectMapper json;
     // Also joins identical requests that arrive while the first one is still running.
     private final Cache<String, List<CodeOption>> recent = Caffeine.newBuilder()
-            .expireAfterWrite(Duration.ofMinutes(30)).maximumSize(2000).build();
+            .expireAfterWrite(Duration.ofMinutes(30)).maximumSize(200).build();
 
-    public ClassifierSearch(JdbcTemplate db, SellerDirectories directories, ObjectMapper json) {
+    public ClassifierSearch(JdbcTemplate db, SellerDirectories directories, @Lazy ProductReference catalog, ObjectMapper json) {
         this.db = db;
         this.directories = directories;
+        this.catalog = catalog;
         this.json = json;
     }
 
     public List<CodeOption> suggest(String query, boolean uzbek) throws IOException {
-        String text = SearchWords.normalize(query);
+        String wanted = catalog.russian(query).orElse(query);
+        String text = SearchWords.normalize(wanted);
         try {
-            return recent.get(hash((uzbek ? "uz:" : "ru:") + text), key -> load(key, query, uzbek));
+            return recent.get(hash((uzbek ? "uz2:" : "ru2:") + text), key -> load(key, wanted, uzbek));
         } catch (UncheckedIOException unavailable) {
             log.warn("ICPPA description search unavailable. Using the Soliq catalog.");
             return directories.mxikByName(query, uzbek);

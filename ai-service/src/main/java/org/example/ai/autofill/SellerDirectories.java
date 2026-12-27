@@ -31,6 +31,7 @@ public class SellerDirectories {
 
     private static final String ORGINFO = "https://developers.orginfo.uz/v1/organizations";
     private static final String SOLIQ = "https://tasnif.soliq.uz/api/cls-api/elasticsearch/search";
+    private static final int SOLIQ_PAGE = 200;
     private static final String ICPPA = "https://tasnif-adapter.icppa.uz/";
     private static final String ICPPA_SEARCH = ICPPA + "api/v1/text-search/search";
     private static final String ORGINFO_PUBLIC = "https://orginfo.uz/";
@@ -44,7 +45,7 @@ public class SellerDirectories {
     private final Cache<String, Companies> companies = Caffeine.newBuilder()
             .expireAfterWrite(Duration.ofHours(6)).maximumSize(2000).build();
     private final Cache<String, List<CodeOption>> soliq = Caffeine.newBuilder()
-            .expireAfterWrite(Duration.ofMinutes(30)).maximumSize(1000).build();
+            .expireAfterWrite(Duration.ofMinutes(30)).maximumSize(100).build();
 
     public SellerDirectories(@Value("${ORGINFO_API_KEY:}") String orginfoKey,
                              @Value("${ai.directories.orginfo-public:true}") boolean orginfoPublic, ObjectMapper json) {
@@ -140,8 +141,11 @@ public class SellerDirectories {
             String group = entry.path("code").asText("");
             if (CodeOption.valid("mxik", group)) add(result, "mxik", entry);
             if (!group.matches("[0-9]{11}") || ++groups > 2) continue;
+            // Cement has 170 codes, one for each producer and grade, so the closest group is listed in full.
+            int limit = groups == 1 ? SOLIQ_PAGE : 20;
             try {
-                mxik(group, uzbek).stream().filter(item -> item.code().startsWith(group)).forEach(result::add);
+                mxik(group, uzbek).stream().filter(item -> item.code().startsWith(group))
+                        .sorted(Comparator.comparing(item -> !item.code().endsWith("000000"))).limit(limit).forEach(result::add);
             } catch (IOException unavailable) {
                 // Three ready codes are still useful. The empty field can be filled by hand.
                 if (result.isEmpty()) throw unavailable;
@@ -176,11 +180,11 @@ public class SellerDirectories {
         List<String> words = SearchWords.of(query);
         if (words.isEmpty()) return List.of();
         return mxik(String.join(" ", words), uzbek).stream()
-                .filter(item -> SearchWords.anySimilar(words, item.name())).toList();
+                .filter(item -> SearchWords.anySimilar(words, item.name())).limit(20).toList();
     }
 
     List<CodeOption> mxik(String query, boolean uzbek) throws IOException {
-        String url = SOLIQ + "?size=6&page=0&lang=" + (uzbek ? "uz_latn" : "ru") + "&search=" + encode(query);
+        String url = SOLIQ + "?size=" + SOLIQ_PAGE + "&page=0&lang=" + (uzbek ? "uz_latn" : "ru") + "&search=" + encode(query);
         List<CodeOption> cached = soliq.getIfPresent(url);
         if (cached != null) return cached;
         JsonNode root = parseJson(fetch(url, false));
@@ -193,7 +197,6 @@ public class SellerDirectories {
                 codes.put(code, new CodeOption("mxik", code, name, "Tasnif Soliq",
                         entry.path("recommendedUnitsName").asText(null)));
             }
-            if (codes.size() == 6) break;
         }
         List<CodeOption> result = List.copyOf(codes.values());
         soliq.put(url, result);

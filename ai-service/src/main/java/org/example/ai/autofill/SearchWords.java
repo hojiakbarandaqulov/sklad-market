@@ -7,12 +7,27 @@ import java.util.Locale;
 /** Crude RU/UZ word matching: grammatical endings differ ("стул" / "стулья"), the beginning does not. */
 final class SearchWords {
     private static final int STEM = 4;
+    private static final String CYRILLIC = "абвгдежзийклмнопрстуфхцчшщъыьэюяўқғҳ";
+    private static final String[] LATIN = {"a", "b", "v", "g", "d", "e", "j", "z", "i", "y", "k", "l", "m", "n", "o", "p", "r", "s",
+            "t", "u", "f", "x", "s", "ch", "sh", "sh", "", "i", "", "e", "yu", "ya", "o", "q", "g", "h"};
 
     private SearchWords() { }
 
     static String normalize(String value) {
         return value.toLowerCase(Locale.ROOT).replace('ё', 'е').replaceAll("['’‘ʻʼ`]", "")
                 .replaceAll("[^\\p{L}\\p{N}]+", " ").strip();
+    }
+
+    /** One spelling for both alphabets, so that "kreslo" finds "кресло" and "ғишт" finds "g‘isht". */
+    static String fold(String value) {
+        StringBuilder latin = new StringBuilder();
+        for (char letter : normalize(value).toCharArray()) {
+            int index = CYRILLIC.indexOf(letter);
+            if (index < 0) latin.append(letter);
+            else latin.append(LATIN[index]);
+        }
+        return latin.toString().replace('h', 'x').replace('q', 'k').replace('w', 'v')
+                .replaceAll("c(?!x)", "s").replaceAll("\\bye", "e");
     }
 
     /** Descriptive words only. Sizes and grades such as 40, А4 or М400 do not name a product. */
