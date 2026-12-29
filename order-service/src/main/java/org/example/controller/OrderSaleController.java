@@ -23,6 +23,13 @@ public class OrderSaleController {
         return ApiResponse.successResponse(service.myDebts(language));
     }
 
+    @GetMapping("/payment-claims/pending")
+    @PreAuthorize("hasRole('SELLER')")
+    public ApiResponse<java.util.List<OrderPaymentsResponse>> pendingReviews(@RequestParam Long companyId,
+            @RequestHeader(value = "Accept-Language", defaultValue = "UZ") AppLanguage language) {
+        return ApiResponse.successResponse(service.pendingReviews(companyId, language));
+    }
+
     @PostMapping(value = "/{id}/payment-claims", consumes = "multipart/form-data")
     @PreAuthorize("hasAnyRole('BUYER','SELLER')")
     public ApiResponse<OrderPaymentsResponse> submit(@PathVariable Long id,
@@ -36,7 +43,7 @@ public class OrderSaleController {
     public ApiResponse<OrderPaymentsResponse> review(@PathVariable Long id, @PathVariable Long paymentId,
             @Valid @RequestBody BuyerPaymentRequest.Review request,
             @RequestHeader(value = "Accept-Language", defaultValue = "UZ") AppLanguage language) {
-        return ApiResponse.successResponse(service.reviewPayment(id, paymentId, request.approved(), language));
+        return ApiResponse.successResponse(service.reviewPayment(id, paymentId, request, language));
     }
 
     @GetMapping("/{id}/payment-claims/{paymentId}/receipts/{index}")

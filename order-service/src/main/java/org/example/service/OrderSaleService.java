@@ -10,7 +10,8 @@ import org.example.enums.AppLanguage;
 public interface OrderSaleService {
     java.util.List<OrderPaymentsResponse> myDebts(AppLanguage language);
     OrderPaymentsResponse submitPayment(Long orderId, org.example.dto.order.BuyerPaymentRequest request, AppLanguage language);
-    OrderPaymentsResponse reviewPayment(Long orderId, Long paymentId, boolean approved, AppLanguage language);
+    java.util.List<OrderPaymentsResponse> pendingReviews(Long companyId, AppLanguage language);
+    OrderPaymentsResponse reviewPayment(Long orderId, Long paymentId, org.example.dto.order.BuyerPaymentRequest.Review review, AppLanguage language);
     org.springframework.http.ResponseEntity<byte[]> receipt(Long orderId, Long paymentId, int index, AppLanguage language);
 
     OrderPaymentsResponse payments(Long orderId, AppLanguage language);

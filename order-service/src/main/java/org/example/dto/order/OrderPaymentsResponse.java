@@ -28,6 +28,10 @@ public record OrderPaymentsResponse(
             SaleRequest.PaymentMethod paymentMethod,
             Instant createdAt,
             List<String> attachmentIds,
-            int receiptCount
+            int receiptCount,
+            LocalDate paymentDate,
+            String operationNumber,
+            String rejectionReason,
+            Instant reviewedAt
     ) {}
 }

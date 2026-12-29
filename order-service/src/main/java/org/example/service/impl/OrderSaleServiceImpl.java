@@ -247,6 +247,22 @@ public class OrderSaleServiceImpl implements OrderSaleService {
                 .filter(invoice -> !SpringSecurityUtil.isSeller() || !owned.computeIfAbsent(invoice.companyId(),
                         companyId -> isOwnCompany(companyId, profile, language)))
                 .toList();
+        return histories(credit);
+    }
+
+    @Override
+    public List<OrderPaymentsResponse> pendingReviews(Long companyId, AppLanguage language) {
+        if (!isOwnCompany(companyId, SpringSecurityUtil.getProfileId(), language)) {
+            throw new AccessDeniedException(messageService.getMessage("order.access.denied", language));
+        }
+        List<InvoiceResponse> pending = invoices.findPendingReviews(companyId).stream()
+                .map(row -> read(row.getPayload())).toList();
+        return histories(pending).stream()
+                .filter(row -> row.payments().stream().anyMatch(p -> "PENDING".equals(p.type())))
+                .toList();
+    }
+
+    private List<OrderPaymentsResponse> histories(List<InvoiceResponse> credit) {
         if (credit.isEmpty()) {
             return List.of();
         }
@@ -317,6 +333,11 @@ public class OrderSaleServiceImpl implements OrderSaleService {
             payment.setCreatedBy(SpringSecurityUtil.getProfileId());
             payment.setCreatedAt(clock.instant());
             payment.setAttachmentIds("[]");
+            if (request.paymentDate() != null && request.paymentDate().isAfter(saleDate())) {
+                throw new AppBadException(messageService.getMessage("payment.date.invalid", language));
+            }
+            payment.setPaymentDate(request.paymentDate());
+            payment.setOperationNumber(OrderRequestUtils.normalizeText(request.operationNumber()));
             payment.setReviewStatus("PENDING");
             payment.setReceiptCount(files.size());
             payments.saveAndFlush(payment);
@@ -328,6 +349,8 @@ public class OrderSaleServiceImpl implements OrderSaleService {
     private boolean sameClaim(OrderPayment payment, BuyerPaymentRequest request, List<Receipt> files) {
         if (!payment.getCreatedBy().equals(SpringSecurityUtil.getProfileId())
                 || payment.getReceiptCount() != files.size() || payment.getPaymentMethod() != request.paymentMethod()
+                || !Objects.equals(payment.getPaymentDate(), request.paymentDate())
+                || !Objects.equals(payment.getOperationNumber(), OrderRequestUtils.normalizeText(request.operationNumber()))
                 || payment.getAmount().compareTo(request.amount()) != 0) {
             return false;
         }
@@ -348,7 +371,13 @@ public class OrderSaleServiceImpl implements OrderSaleService {
     }
 
     @Override
-    public OrderPaymentsResponse reviewPayment(Long orderId, Long paymentId, boolean approved, AppLanguage language) {
+    public OrderPaymentsResponse reviewPayment(Long orderId, Long paymentId, BuyerPaymentRequest.Review review,
+                                               AppLanguage language) {
+        boolean approved = review.approved();
+        String reason = approved ? null : OrderRequestUtils.normalizeText(review.rejectionReason());
+        if (!approved && reason == null) {
+            throw new AppBadException(messageService.getMessage("payment.reason.required", language));
+        }
         authorized(orderId, true, language);
         return tx.execute(transaction -> {
             Order order = lock(orderId, language);
@@ -365,6 +394,8 @@ public class OrderSaleServiceImpl implements OrderSaleService {
                 checkBalance(invoice, payment.getAmount(), language);
             }
             payment.setReviewStatus(status);
+            payment.setReviewedAt(clock.instant());
+            payment.setRejectionReason(reason);
             payments.saveAndFlush(payment);
             order.setUpdatedAt(clock.instant());
             return paymentHistory(invoice);
@@ -426,7 +457,7 @@ public class OrderSaleServiceImpl implements OrderSaleService {
             boolean credit = invoice.paymentMethod() == SaleRequest.PaymentMethod.CREDIT;
             history.add(new OrderPaymentsResponse.Payment(null, credit ? "PREPAYMENT" : "SALE",
                     invoice.paidAmount(), credit ? null : invoice.paymentMethod(),
-                    invoice.issuedAt(), invoice.attachmentIds(), 0));
+                    invoice.issuedAt(), invoice.attachmentIds(), 0, null, null, null, null));
         }
         BigDecimal additionalPaid = BigDecimal.ZERO;
         for (OrderPayment payment : entries) {
@@ -440,7 +471,9 @@ public class OrderSaleServiceImpl implements OrderSaleService {
             boolean confirmed = "CONFIRMED".equals(payment.getReviewStatus());
             String type = confirmed ? "PAYMENT" : payment.getReviewStatus();
             history.add(new OrderPaymentsResponse.Payment(payment.getId(), type, payment.getAmount(),
-                    payment.getPaymentMethod(), payment.getCreatedAt(), receipts, payment.getReceiptCount()));
+                    payment.getPaymentMethod(), payment.getCreatedAt(), receipts, payment.getReceiptCount(),
+                    payment.getPaymentDate(), payment.getOperationNumber(), payment.getRejectionReason(),
+                    payment.getReviewedAt()));
             if (confirmed) {
                 additionalPaid = additionalPaid.add(payment.getAmount());
             }
