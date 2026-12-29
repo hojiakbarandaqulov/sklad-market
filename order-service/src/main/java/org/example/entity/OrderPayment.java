@@ -37,4 +37,11 @@ public class OrderPayment {
 
     @Column(nullable = false)
     private int receiptCount;
+
+    private java.time.LocalDate paymentDate;
+    @Column(length = 100)
+    private String operationNumber;
+    @Column(length = 500)
+    private String rejectionReason;
+    private Instant reviewedAt;
 }

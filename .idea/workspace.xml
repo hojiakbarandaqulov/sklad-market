@@ -9,9 +9,8 @@
     <option name="/Default/RiderDebugger/RiderRestoreDecompile/RestoreDecompileSetting/@EntryValue" value="false" type="bool" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="db21a683-eacb-49fd-afa4-a62f94ff9031" name="Changes" comment="Switch advanced seller assistance to Gemini Helium">
-      <change beforePath="$PROJECT_DIR$/product-service/src/main/java/org/example/repository/ProductRepository.java" beforeDir="false" afterPath="$PROJECT_DIR$/product-service/src/main/java/org/example/repository/ProductRepository.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/product-service/src/main/java/org/example/service/impl/CatalogServiceImpl.java" beforeDir="false" afterPath="$PROJECT_DIR$/product-service/src/main/java/org/example/service/impl/CatalogServiceImpl.java" afterDir="false" />
+    <list default="true" id="db21a683-eacb-49fd-afa4-a62f94ff9031" name="Changes" comment="Switch advanced seller assistance to Gemini Helium&#10;&#10;Signed-off-by: Xojiakbar Andaqulov &lt;hojiakbarandaqulov5@gmail.com&gt;">
+      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -150,8 +149,10 @@
     <option name="RECENT_BRANCH_BY_REPOSITORY">
       <map>
         <entry key="$PROJECT_DIR$" value="feature/ai-chat-memory" />
+        <entry key="$PROJECT_DIR$/tmp/frontend-tenders" value="main" />
       </map>
     </option>
+    <option name="RECENT_COMMON_BRANCH" value="main" />
     <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
     <option name="ROOT_SYNC" value="SYNC" />
     <option name="SIGN_OFF_COMMIT" value="true" />
@@ -1179,7 +1180,7 @@
                   <entry key="branch">
                     <value>
                       <list>
-                        <option value="origin/frontend" />
+                        <option value="origin/feat/ai-warehouse" />
                       </list>
                     </value>
                   </entry>
@@ -1192,7 +1193,6 @@
     </option>
   </component>
   <component name="VcsManagerConfiguration">
-    <MESSAGE value="sklad jobs routes change" />
     <MESSAGE value="sklad jobs routes change&#10;&#10;Signed-off-by: User &lt;hojiakbarandaqulov5@gmail.com&gt;" />
     <MESSAGE value="feat(ai): integrate live jobs search and private recommendations" />
     <MESSAGE value="feat(ai): integrate live jobs search and private recommendations&#10;&#10;Signed-off-by: User &lt;hojiakbarandaqulov5@gmail.com&gt;" />
@@ -1217,7 +1217,8 @@
     <MESSAGE value="Merge remote-tracking branch 'origin/feature/ai-warehouse'&#10;&#10;Signed-off-by: Xojiakbar Andaqulov &lt;hojiakbarandaqulov5@gmail.com&gt;" />
     <MESSAGE value="Merge remote-tracking branch 'origin/feature/ai-warehouse'" />
     <MESSAGE value="Switch advanced seller assistance to Gemini Helium" />
-    <option name="LAST_COMMIT_MESSAGE" value="Switch advanced seller assistance to Gemini Helium" />
+    <MESSAGE value="Switch advanced seller assistance to Gemini Helium&#10;&#10;Signed-off-by: Xojiakbar Andaqulov &lt;hojiakbarandaqulov5@gmail.com&gt;" />
+    <option name="LAST_COMMIT_MESSAGE" value="Switch advanced seller assistance to Gemini Helium&#10;&#10;Signed-off-by: Xojiakbar Andaqulov &lt;hojiakbarandaqulov5@gmail.com&gt;" />
   </component>
   <component name="VgoProject">
     <settings-migrated>true</settings-migrated>

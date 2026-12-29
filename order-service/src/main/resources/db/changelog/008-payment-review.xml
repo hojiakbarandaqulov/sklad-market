@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+    <changeSet id="008-payment-review" author="sklad">
+        <addColumn tableName="order_payments">
+            <column name="payment_date" type="DATE"/>
+            <column name="operation_number" type="VARCHAR(100)"/>
+            <column name="rejection_reason" type="VARCHAR(500)"/>
+            <column name="reviewed_at" type="TIMESTAMP WITH TIME ZONE"/>
+        </addColumn>
+        <createIndex tableName="order_payments" indexName="idx_order_payment_review">
+            <column name="review_status"/>
+            <column name="order_id"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

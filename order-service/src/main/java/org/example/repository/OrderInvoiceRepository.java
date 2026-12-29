@@ -19,6 +19,14 @@ public interface OrderInvoiceRepository extends JpaRepository<OrderInvoice,Long>
     List<OrderInvoice> findIssuedByBuyer(@Param("buyerId") Long buyerId);
 
     @Query("""
+        select i from OrderInvoice i, Order o, OrderPayment p
+        where i.orderId = o.id and p.orderId = o.id and o.companyId = :companyId
+          and i.status = 'ISSUED' and p.reviewStatus = 'PENDING'
+        order by p.createdAt, p.id
+        """)
+    List<OrderInvoice> findPendingReviews(@Param("companyId") Long companyId);
+
+    @Query("""
         select invoice
         from OrderInvoice invoice
         where invoice.status = 'ISSUED'
