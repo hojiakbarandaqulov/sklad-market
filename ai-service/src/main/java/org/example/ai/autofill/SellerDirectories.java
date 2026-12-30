@@ -22,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.Semaphore;
 
 @Component
@@ -34,11 +35,13 @@ public class SellerDirectories {
     private static final int SOLIQ_PAGE = 200;
     private static final String ICPPA = "https://tasnif-adapter.icppa.uz/";
     private static final String ICPPA_SEARCH = ICPPA + "api/v1/text-search/search";
+    private static final String ICPPA_ENKT = ICPPA + "api/v1/registries/enkt/search";
     private static final String ORGINFO_PUBLIC = "https://orginfo.uz/";
     private final String orginfoKey;
     private final ObjectMapper json;
     private final boolean orginfoPublic;
     private volatile long publicPausedUntil = System.nanoTime();
+    private volatile long icppaRegistryPausedUntil = System.nanoTime();
     private final Semaphore connections = new Semaphore(12);
     // The description search takes 2-3 seconds. Keep it from starving the quick lookups.
     private final Semaphore searches = new Semaphore(6);
@@ -46,6 +49,10 @@ public class SellerDirectories {
             .expireAfterWrite(Duration.ofHours(6)).maximumSize(2000).build();
     private final Cache<String, List<CodeOption>> soliq = Caffeine.newBuilder()
             .expireAfterWrite(Duration.ofMinutes(30)).maximumSize(100).build();
+    private final Cache<String, List<CodeOption>> enktNamesCache = Caffeine.newBuilder()
+            .expireAfterWrite(Duration.ofHours(6)).maximumSize(2000).build();
+    private final Cache<String, String> enktRussianTwins = Caffeine.newBuilder()
+            .expireAfterWrite(Duration.ofHours(12)).maximumSize(4000).build();
 
     public SellerDirectories(@Value("${ORGINFO_API_KEY:}") String orginfoKey,
                              @Value("${ai.directories.orginfo-public:true}") boolean orginfoPublic, ObjectMapper json) {
@@ -203,9 +210,90 @@ public class SellerDirectories {
         return result;
     }
 
+    /** Official Uzbek Latin ENKT names from ICPPA's public registry, cached and fail-open. */
+    public List<CodeOption> enktNames(String query) {
+        String norm = SearchWords.normalize(query);
+        if (norm.length() < 4) return List.of();
+        List<CodeOption> cached = enktNamesCache.getIfPresent(norm);
+        if (cached != null) return cached;
+        if (System.nanoTime() - icppaRegistryPausedUntil < 0) return List.of();
+        try {
+            var response = fetch(ICPPA_ENKT + "?q=" + encode(query), false);
+            if (response.statusCode() == 429) {
+                icppaRegistryPausedUntil = System.nanoTime() + 60_000_000_000L;
+                return List.of();
+            }
+            JsonNode root = parseJson(response);
+            List<CodeOption> result = parseUzbekEnktNames(root, norm);
+            enktNamesCache.put(norm, result);
+            return result;
+        } catch (IOException unavailable) {
+            return List.of();
+        }
+    }
+
+    public Optional<String> russianTwin(String uzbek) {
+        String direct = enktRussianTwins.getIfPresent(SearchWords.normalize(uzbek));
+        if (direct != null) return Optional.of(direct);
+        return Optional.ofNullable(enktRussianTwins.getIfPresent(SearchWords.fold(uzbek)));
+    }
+
+    private List<CodeOption> parseUzbekEnktNames(JsonNode root, String normQuery) {
+        if (!root.path("items").isArray()) return List.of();
+        String foldedQuery = SearchWords.foldNormalized(normQuery);
+        String[] qWords = foldedQuery.split(" ");
+        Map<String, CodeOption> unique = new LinkedHashMap<>();
+        for (JsonNode entry : root.path("items")) {
+            if (!entry.path("leaf").asBoolean()) continue;
+            String code = entry.path("code").asText("");
+            if (!CodeOption.valid("enkt", code)) continue;
+            String oz = cleanSpaces(entry.path("names").path("oz").asText(""));
+            if (oz.isBlank() || oz.length() > 120) continue;
+            String foldedOz = SearchWords.fold(oz);
+            if (!allWordsMatch(qWords, foldedOz.split(" "))) continue;
+            String ru = cleanSpaces(entry.path("names").path("ru").asText(""));
+            String normOz = SearchWords.normalize(oz);
+            if (!ru.isBlank() && !normOz.isEmpty()) {
+                enktRussianTwins.put(normOz, ru);
+                enktRussianTwins.put(foldedOz, ru);
+            }
+            unique.putIfAbsent(normOz, new CodeOption("enkt", code, oz, "ICPPA", null));
+        }
+        return unique.values().stream()
+                .sorted(Comparator
+                        .comparing((CodeOption o) -> !SearchWords.fold(o.name()).equals(foldedQuery))
+                        .thenComparing(o -> {
+                            String folded = SearchWords.fold(o.name());
+                            return !folded.startsWith(foldedQuery) && !folded.endsWith(foldedQuery);
+                        })
+                        .thenComparingInt(o -> o.name().split(" ").length)
+                        .thenComparingInt(o -> o.name().length())
+                        .thenComparing(CodeOption::code))
+                .limit(8).toList();
+    }
+
+    private static boolean allWordsMatch(String[] qWords, String[] targetWords) {
+        for (String qw : qWords) {
+            boolean matched = false;
+            for (String tw : targetWords) {
+                if (tw.startsWith(qw) || (qw.length() > 4 && SearchWords.similar(qw, tw))
+                        || (qw.length() >= 5 && tw.endsWith(qw) && tw.length() - qw.length() >= 3)) {
+                    matched = true;
+                    break;
+                }
+            }
+            if (!matched) return false;
+        }
+        return true;
+    }
+
+    private static String cleanSpaces(String value) {
+        return value.replace('\u00A0', ' ').replaceAll("\\s+", " ").strip();
+    }
+
     public List<CodeOption> related(String field, String code, String lang) throws IOException {
         if (!CodeOption.valid(field, code)) throw new IllegalArgumentException("Invalid code");
-        String locale = lang.equals("uz") ? "oz" : "ru"; // "uz" on this site is Cyrillic.
+        String locale = lang.equals("uz") ? "uz" : "ru"; // Web route /uz is Uzbek Latin; /oz is Uzbek Cyrillic.
         var response = fetch(ICPPA + locale + "?code=" + code + "&type=" + field, false);
         if (response.statusCode() != 200) throw new IOException();
         return relatedOptions(response.parse(), code);
