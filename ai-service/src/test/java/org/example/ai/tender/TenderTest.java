@@ -147,6 +147,19 @@ class TenderTest {
         assertThat(hits.get(2L).getFirst().score()).isLessThan(90);
     }
 
+    @Test
+    void uzbekWarehouseNamesMatchRussianLotsAndTenderSearchFoldsUzbekSpelling() {
+        var lot1 = lot(1, "Кирпич керамический", Map.of());
+        var lot2 = lot(2, "Цемент портландский М400", Map.of());
+        var model = new TenderMatcher(List.of(lot1, lot2));
+        var hits = model.match(List.of(
+                new TenderMatcher.Product(10, "Keramik g‘isht", "", Map.of()),
+                new TenderMatcher.Product(11, "Sement M400", "", Map.of())));
+        assertThat(hits.keySet()).containsExactlyInAnyOrder(1L, 2L);
+        assertThat(TenderSearch.matches(new TenderService.Card(lot2, List.of(), true, false),
+                TenderSearch.normalize("sement").split("\\s+"))).isTrue();
+    }
+
     static TenderLot lot(long id, String title, Map<String,String> codes) {
         return new TenderLot(id, 2, "N", title, "buyer", "city", "100", "UZS", System.currentTimeMillis()+3600000,
                 "", List.of(new TenderLot.Line(title, "", "", "1", codes)));

@@ -39,7 +39,39 @@ class ProductReferenceTest {
     @Test
     void uzbekCatalogueNamesHaveARussianTwin() {
         assertEquals("Кожаные перчатки", catalog.russian("charm qo'lqoplar").orElseThrow());
+        assertEquals("Кожаные перчатки", catalog.russian("чарм қўлқоплар").orElseThrow());
+        assertTrue(catalog.russian("Shakar").orElseThrow().startsWith("Сахар"));
         assertTrue(catalog.russian("Кресло офисное").isEmpty());
+    }
+
+    @Test
+    void uzbekModePrefersUzbekNamesAndRanksEverydayProductsFirst() {
+        var non = catalog.names("non", true).stream().map(CodeOption::name).toList();
+        assertEquals("Yopgan non", non.getFirst());
+        assertFalse(non.contains("Nonacog alfa"));
+
+        var shakar = catalog.names("shakar", true).stream().map(CodeOption::name).toList();
+        assertEquals("Shakar", shakar.getFirst());
+
+        var sement = catalog.names("sement", true).stream().map(CodeOption::name).toList();
+        assertTrue(sement.contains("Portlandsement"));
+        assertTrue(sement.stream().noneMatch(name -> name.chars().anyMatch(c -> Character.UnicodeScript.of(c) == Character.UnicodeScript.CYRILLIC)),
+                "when 8 Uzbek names match, Russian names should not pollute the Uzbek list");
+
+        var gisht = catalog.names("ғишт", true).stream().map(CodeOption::name).toList();
+        assertTrue(gisht.contains("Keramik g‘isht"));
+
+        var kreslo = catalog.names("kreslo", true).stream().map(CodeOption::name).toList();
+        assertTrue(kreslo.getFirst().toLowerCase().contains("kreslo"));
+        assertTrue(kreslo.contains("Кресло офисное"), "sparse Uzbek matches still fall back to Russian ENKT");
+    }
+
+    @Test
+    void localSearchMatchesUzbekInBothAlphabets() {
+        assertFalse(catalog.search("ғишт", true).isEmpty());
+        assertFalse(catalog.search("қоғоз", true).isEmpty());
+        assertTrue(catalog.search("sement", true).stream().anyMatch(opt -> opt.code().startsWith("23.51")));
+        assertTrue(catalog.search("kreslo", true).stream().anyMatch(opt -> opt.code().startsWith("31.0")));
     }
 
     @Test

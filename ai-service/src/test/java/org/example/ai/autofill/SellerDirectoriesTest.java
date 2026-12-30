@@ -172,6 +172,36 @@ class SellerDirectoriesTest {
     }
 
     @Test
+    void uzbekEnktRegistryReturnsOfficialLatinNamesCachesResultsAndRemembersRussianTwin() throws Exception {
+        var api = fake("""
+                {"items":[
+                  {"code":"31.01","leaf":false,"names":{"ru":"Мебель","oz":"Mebel"}},
+                  {"code":"31.01.11.150-00006","leaf":true,"names":{"ru":"Кресло офисное","oz":"Ofis\u00A0kreslosi"}},
+                  {"code":"13.92.24.130-00001","leaf":true,"names":{"ru":"Кресло-мешок","oz":"Qop-kreslo"}},
+                  {"code":"31.01.12.110-00002","leaf":true,"names":{"ru":"Стол офисный","oz":"Ofis stoli"}}
+                ]}
+                """);
+        var found = api.enktNames("ofis kres");
+        assertThat(found).extracting(CodeOption::code, CodeOption::name)
+                .containsExactly(tuple("31.01.11.150-00006", "Ofis kreslosi"));
+        assertThat(api.russianTwin("Ofis kreslosi")).contains("Кресло офисное");
+        api.enktNames("ofis kres");
+        verify(api, times(1)).fetch(contains("/api/v1/registries/enkt/search?q=ofis+kres"), eq(false));
+        assertThat(api.enktNames("kre")).isEmpty();
+    }
+
+    @Test
+    void uzbekEnktRegistryFailsOpenAndBacksOffOnRateLimit() throws Exception {
+        var api = spy(new SellerDirectories("", false, new ObjectMapper()));
+        var limited = mock(Connection.Response.class);
+        when(limited.statusCode()).thenReturn(429);
+        doReturn(limited).when(api).fetch(anyString(), eq(false));
+        assertThat(api.enktNames("stul")).isEmpty();
+        assertThat(api.enktNames("kreslo")).isEmpty();
+        verify(api, times(1)).fetch(anyString(), eq(false));
+    }
+
+    @Test
     @EnabledIfEnvironmentVariable(named="CHECK_PUBLIC_CATALOGS", matches="true")
     void publicPaperExample() throws Exception {
         var api = new SellerDirectories("", false, new ObjectMapper());

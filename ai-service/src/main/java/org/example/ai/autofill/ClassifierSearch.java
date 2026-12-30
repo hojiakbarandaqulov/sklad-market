@@ -41,13 +41,15 @@ public class ClassifierSearch {
     }
 
     public List<CodeOption> suggest(String query, boolean uzbek) throws IOException {
-        String wanted = catalog.russian(query).orElse(query);
+        String wanted = catalog.russian(query).or(() -> directories.russianTwin(query)).orElse(query);
         String text = SearchWords.normalize(wanted);
         try {
             return recent.get(hash((uzbek ? "uz2:" : "ru2:") + text), key -> load(key, wanted, uzbek));
         } catch (UncheckedIOException unavailable) {
             log.warn("ICPPA description search unavailable. Using the Soliq catalog.");
-            return directories.mxikByName(query, uzbek);
+            List<CodeOption> fallback = directories.mxikByName(query, uzbek);
+            if (fallback.isEmpty() && !wanted.equals(query)) return directories.mxikByName(wanted, false);
+            return fallback;
         }
     }
 

@@ -21,7 +21,9 @@ import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 
 @RestController
 @RequestMapping("/api/v1/ai/seller")
@@ -58,10 +60,42 @@ public class SellerAutofillController {
     }
 
     @PostMapping("/classify/names")
-    public ApiResponse<List<CodeOption>> names(@Valid @RequestBody Query request) {
+    public ApiResponse<List<CodeOption>> names(@Valid @RequestBody Query request,
+            @RequestHeader(value = "Accept-Language", required = false) String language) {
         String query = checked(request.query());
         limit("names", 120);
-        return ApiResponse.successResponse(catalog.names(query));
+        boolean uz = LocaleNormalizer.normalize(language).equals("uz");
+        List<CodeOption> local = catalog.names(query, uz);
+        if (!uz) return ApiResponse.successResponse(local);
+        List<CodeOption> officialEnkt = directories.enktNames(query);
+        if (officialEnkt == null || officialEnkt.isEmpty()) return ApiResponse.successResponse(local);
+        return ApiResponse.successResponse(mergeUzbekNames(local, officialEnkt));
+    }
+
+    private static List<CodeOption> mergeUzbekNames(List<CodeOption> local, List<CodeOption> officialEnkt) {
+        var merged = new LinkedHashMap<String, CodeOption>();
+        // Keep exact/top local Uzbek names alongside official Uzbek Latin ENKT names before any Cyrillic fallback.
+        List<CodeOption> localUz = local.stream().filter(o -> !hasCyrillic(o.name())).toList();
+        List<CodeOption> localFallback = local.stream().filter(o -> hasCyrillic(o.name())).toList();
+        int i = 0, j = 0;
+        while (merged.size() < 8 && (i < officialEnkt.size() || j < localUz.size())) {
+            if (j < localUz.size()) putUnique(merged, localUz.get(j++));
+            if (merged.size() < 8 && i < officialEnkt.size()) putUnique(merged, officialEnkt.get(i++));
+        }
+        for (CodeOption item : localFallback) {
+            if (merged.size() == 8) break;
+            putUnique(merged, item);
+        }
+        return List.copyOf(merged.values());
+    }
+
+    private static void putUnique(LinkedHashMap<String, CodeOption> target, CodeOption item) {
+        String key = item.name().toLowerCase(Locale.ROOT).replaceAll("['’‘ʻʼ`´]", "").replaceAll("\\s+", " ").strip();
+        target.putIfAbsent(key, item);
+    }
+
+    private static boolean hasCyrillic(String text) {
+        return text.codePoints().anyMatch(cp -> Character.UnicodeScript.of(cp) == Character.UnicodeScript.CYRILLIC);
     }
 
     @PostMapping("/classify/related")

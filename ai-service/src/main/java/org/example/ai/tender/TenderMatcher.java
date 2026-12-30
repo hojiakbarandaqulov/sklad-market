@@ -152,7 +152,17 @@ final class TenderMatcher {
                 "кабель кабеля kabel cable", "цемент sement cement", "принтер принтера printer",
                 "компьютер компьютерлар kompyuter computer", "стол stoli stol table", "стул stul chair",
                 "офисная офисной ofis office", "стальной стальная стальные polat steel",
-                "молоко sut milk", "вода воды suv water", "картон karton cardboard", "насос nasos pump")) {
+                "молоко sut milk", "вода воды suv water", "картон karton cardboard", "насос nasos pump",
+                "кирпич кирпичи gisht ғишт brick", "керамический керамическая керамика keramik ceramic",
+                "арматура armatura rebar", "краска boyoq бўёқ paint",
+                "стекло shisha oyna glass", "дверь eshik door", "сахар shakar sugar",
+                "мебель mebel furniture", "кресло kreslo armchair", "одежда kiyim clothing",
+                "обувь poyabzal footwear", "ткань mato fabric", "металл metall metal",
+                "дерево yogoch ёғоч wood", "пластик plastmassa plastic", "плитка kafel tile",
+                "лампа chiroq lamp", "ноутбук noutbuk laptop", "масло yog ёғ oil",
+                "хлеб non bread", "мясо gosht гўшт meat", "рыба baliq fish",
+                "мыло sovun soap", "песок qum sand", "щебень shagal gravel",
+                "бетон beton concrete", "проволока sim wire", "гвоздь mix nail", "болт bolt")) {
             String[] tokens = group.split(" ");
             for (String token : tokens) result.put(token, stem(tokens[0]));
         }

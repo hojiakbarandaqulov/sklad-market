@@ -64,6 +64,20 @@ class SellerAutofillControllerTest {
         mvc.perform(post("/api/v1/ai/seller/classify/names").with(role("SELLER"))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"query\":\"Кресло офис\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].code").value("31.01.11.150-00006"));
+        mvc.perform(post("/api/v1/ai/seller/classify/names").with(role("SELLER"))
+                .header("Accept-Language", "UZ")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"query\":\"shakar\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].name").value("Shakar"));
+        when(directories.enktNames("stul")).thenReturn(List.of(
+                new CodeOption("enkt", "31.09.14.110-00001", "Plastik stul", "ICPPA", null),
+                new CodeOption("enkt", "31.01.11.150-00012", "Aylanadigan stul", "ICPPA", null)));
+        mvc.perform(post("/api/v1/ai/seller/classify/names").with(role("SELLER"))
+                .header("Accept-Language", "UZ")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"query\":\"stul\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].name").value("Stullar"))
+                .andExpect(jsonPath("$.data[1].name").value("Plastik stul"))
+                .andExpect(jsonPath("$.data[1].code").value("31.09.14.110-00001"));
         mvc.perform(post("/api/v1/ai/seller/companies").with(role("SELLER"))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"query\":\"1234\"}"))
                 .andExpect(status().isBadRequest());
