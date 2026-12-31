@@ -15,6 +15,7 @@ import java.util.*;
 @Repository
 class TenderStore {
     record Owner(String sub, long company) {}
+    record Pending(int kind, TenderLot lot) {}
     private record Index(long revision, TenderMatcher matcher) {}
     private volatile Index index;
     private final ObjectMapper json;
@@ -51,39 +52,81 @@ class TenderStore {
     }
 
     void replace(int kind, List<TenderLot> lots) {
+        replace(kind, lots, false, 5);
+    }
+
+    void replace(int kind, List<TenderLot> lots, boolean complete, int refreshMinutes) {
+        int leaseMins = Math.max(1, refreshMinutes);
         tx.executeWithoutResult(status -> {
             var previous = db.query("SELECT listing FROM ai_tender_lot WHERE active AND kind=?",
                     (r, i) -> decode(r.getString(1), TenderLot.class), kind);
             if (previous.size() == lots.size() && new HashSet<>(previous).containsAll(lots)) {
-                db.update("UPDATE ai_tender_feed SET scanned_at=now(),lease_until=now()+interval '5 minutes' WHERE kind=?", kind);
+                db.update("UPDATE ai_tender_feed SET scanned_at=now(),lease_until=now()+make_interval(mins => ?) WHERE kind=?",
+                        leaseMins, kind);
                 return;
             }
             db.update("UPDATE ai_tender_lot SET active=false WHERE kind=?", kind);
-            db.batchUpdate("""
-                    INSERT INTO ai_tender_lot AS old (id,kind,listing,deadline) VALUES (?,?,?::jsonb,?)
-                    ON CONFLICT (id) DO UPDATE SET active=true, listing=excluded.listing, deadline=excluded.deadline,
-                      detail=CASE WHEN old.listing=excluded.listing THEN old.detail END,
-                      retry_at=CASE WHEN old.listing=excluded.listing THEN old.retry_at ELSE now() END
-                    """, lots, 100, (s, lot) -> {
-                s.setLong(1, lot.id());
-                s.setInt(2, kind);
-                s.setString(3, encode(lot));
-                s.setTimestamp(4, new Timestamp(lot.deadline()));
-            });
+            if (!lots.isEmpty()) {
+                if (complete) {
+                    db.batchUpdate("""
+                            INSERT INTO ai_tender_lot AS old (id,kind,listing,detail,deadline,retry_at)
+                            VALUES (?,?,?::jsonb,?::jsonb,?,now()+interval '3 hours')
+                            ON CONFLICT (id) DO UPDATE SET active=true, kind=excluded.kind,
+                              listing=excluded.listing, detail=excluded.detail, deadline=excluded.deadline,
+                              retry_at=now()+interval '3 hours'
+                            """, lots, 100, (s, lot) -> {
+                        String payload = encode(lot);
+                        s.setLong(1, lot.id());
+                        s.setInt(2, kind);
+                        s.setString(3, payload);
+                        s.setString(4, payload);
+                        s.setTimestamp(5, new Timestamp(lot.deadline()));
+                    });
+                } else {
+                    db.batchUpdate("""
+                            INSERT INTO ai_tender_lot AS old (id,kind,listing,deadline) VALUES (?,?,?::jsonb,?)
+                            ON CONFLICT (id) DO UPDATE SET active=true, kind=excluded.kind,
+                              listing=excluded.listing, deadline=excluded.deadline,
+                              detail=CASE WHEN old.listing=excluded.listing THEN old.detail END,
+                              retry_at=CASE WHEN old.listing=excluded.listing THEN old.retry_at ELSE now() END
+                            """, lots, 100, (s, lot) -> {
+                        s.setLong(1, lot.id());
+                        s.setInt(2, kind);
+                        s.setString(3, encode(lot));
+                        s.setTimestamp(4, new Timestamp(lot.deadline()));
+                    });
+                }
+            }
             db.update("""
-                    UPDATE ai_tender_feed SET scanned_at=now(),lease_until=now()+interval '5 minutes',
+                    UPDATE ai_tender_feed SET scanned_at=now(),lease_until=now()+make_interval(mins => ?),
                       revision=revision+1 WHERE kind=?
-                    """, kind);
+                    """, leaseMins, kind);
         });
     }
 
     Optional<TenderLot> nextDetail() {
+        return nextPending(Set.of()).map(Pending::lot);
+    }
+
+    Optional<Pending> nextPending(Set<Integer> skipKinds) {
+        if (skipKinds == null || skipKinds.isEmpty()) {
+            return db.query("""
+                    UPDATE ai_tender_lot SET retry_at=now()+interval '10 minutes'
+                    WHERE id=(SELECT id FROM ai_tender_lot WHERE active AND deadline>now() AND retry_at<=now()
+                              ORDER BY (detail IS NULL) DESC, retry_at, id DESC LIMIT 1 FOR UPDATE SKIP LOCKED)
+                    RETURNING kind, listing
+                    """, (r, i) -> new Pending(r.getInt(1), decode(r.getString(2), TenderLot.class))).stream().findFirst();
+        }
+        String placeholders = String.join(",", Collections.nCopies(skipKinds.size(), "?"));
+        Object[] args = skipKinds.toArray();
         return db.query("""
                 UPDATE ai_tender_lot SET retry_at=now()+interval '10 minutes'
                 WHERE id=(SELECT id FROM ai_tender_lot WHERE active AND deadline>now() AND retry_at<=now()
+                          AND kind NOT IN (""" + placeholders + """
+                )
                           ORDER BY (detail IS NULL) DESC, retry_at, id DESC LIMIT 1 FOR UPDATE SKIP LOCKED)
-                RETURNING listing
-                """, (r, i) -> decode(r.getString(1), TenderLot.class)).stream().findFirst();
+                RETURNING kind, listing
+                """, (r, i) -> new Pending(r.getInt(1), decode(r.getString(2), TenderLot.class)), args).stream().findFirst();
     }
 
     boolean details(TenderLot listing, TenderLot data) {
@@ -199,12 +242,13 @@ class TenderStore {
                 (r, i) -> {
                     TenderLot lot = decode(r.getString(1), TenderLot.class);
                     var summary = new TenderLot(lot.id(), lot.type(), lot.number(), lot.title(), lot.buyer(),
-                            lot.region(), lot.cost(), lot.currency(), lot.deadline(), lot.description(), List.of());
+                            lot.region(), lot.cost(), lot.currency(), lot.deadline(), lot.description(), List.of(),
+                            lot.source(), lot.url());
                     return new Card(summary, Arrays.asList(decode(r.getString(2), TenderMatcher.Hit[].class)),
                             r.getBoolean(3), r.getBoolean(4));
                 }, owner.sub(), owner.company());
         boolean stale = db.queryForObject("""
-                SELECT EXISTS(SELECT FROM ai_tender_feed WHERE scanned_at IS NULL OR scanned_at<now()-interval '15 minutes')
+                SELECT NOT EXISTS(SELECT 1 FROM ai_tender_feed WHERE scanned_at IS NOT NULL AND scanned_at>=now()-interval '15 minutes')
                 """, Boolean.class);
         int pending = db.queryForObject("""
                 SELECT count(*) FROM ai_tender_lot WHERE active AND deadline>now() AND detail IS NULL
@@ -227,7 +271,9 @@ class TenderStore {
             List<TenderMatcher.Hit> hits = rawHits == null ? List.of() : Arrays.asList(decode(rawHits, TenderMatcher.Hit[].class));
             return new Card(decode(r.getString(1), TenderLot.class), hits, r.getBoolean(3), r.getBoolean(4));
         }, owner.sub(), owner.company());
-        boolean stale = db.queryForObject("SELECT EXISTS(SELECT FROM ai_tender_feed WHERE scanned_at IS NULL OR scanned_at<now()-interval '15 minutes')", Boolean.class);
+        boolean stale = db.queryForObject("""
+                SELECT NOT EXISTS(SELECT 1 FROM ai_tender_feed WHERE scanned_at IS NOT NULL AND scanned_at>=now()-interval '15 minutes')
+                """, Boolean.class);
         int pending = db.queryForObject("SELECT count(*) FROM ai_tender_lot WHERE active AND deadline>now() AND detail IS NULL", Integer.class);
         return new Feed(cards, stale, pending, smsAvailable, false);
     }

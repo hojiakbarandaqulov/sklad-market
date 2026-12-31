@@ -20,10 +20,19 @@ final class TenderSearch {
     }
     static boolean matches(TenderService.Card card, String[] terms) {
         var lot = card.lot();
-        String text = lot.title() + " " + lot.description() + " " + lot.number() + " " + lot.buyer() + " " + lot.region();
-        for (var line : lot.lines()) text += " " + line.name() + " " + line.codes().values();
-        for (var hit : card.hits()) text += " " + hit.product() + " " + hit.line().name() + " " + hit.line().codes().values();
-        String normalized = normalize(text);
+        StringBuilder text = new StringBuilder();
+        text.append(lot.title()).append(' ').append(lot.description()).append(' ')
+                .append(lot.number()).append(' ').append(lot.buyer()).append(' ')
+                .append(lot.region()).append(' ').append(lot.source());
+        for (var line : lot.lines()) {
+            text.append(' ').append(line.name()).append(' ').append(line.altName())
+                    .append(' ').append(line.codes().values());
+        }
+        for (var hit : card.hits()) {
+            text.append(' ').append(hit.product()).append(' ').append(hit.line().name())
+                    .append(' ').append(hit.line().altName()).append(' ').append(hit.line().codes().values());
+        }
+        String normalized = normalize(text.toString());
         return Arrays.stream(terms).allMatch(normalized::contains);
     }
 }

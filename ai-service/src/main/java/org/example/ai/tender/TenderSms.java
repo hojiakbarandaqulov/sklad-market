@@ -73,7 +73,7 @@ class TenderSms {
                     AND l.active AND l.deadline>now() AND l.detail IS NOT NULL
                     AND p.sms_since IS NOT NULL AND p.synced_at>now()-interval '24 hours'
                     AND p.revision=(SELECT sum(revision) FROM ai_tender_feed)
-                    AND f.scanned_at>now()-interval '15 minutes'
+                    AND f.scanned_at>now()-interval '45 minutes'
                   ORDER BY m.sms_due LIMIT 1 FOR UPDATE OF m SKIP LOCKED
                 )
                 UPDATE ai_tender_match m SET attempts=attempts+1,sms_due=now()+interval '5 minutes'
@@ -89,12 +89,22 @@ class TenderSms {
     }
 
     void send(Job job) throws IOException, InterruptedException {
+        String lotUrl = lotUrl(job.lot());
         var payload = json.writeValueAsString(Map.of("event", "UZEX_TENDER_MATCH", "subject", job.sub(),
-                "companyId", job.company(), "lotId", job.lot(), "url", "https://etender.uzex.uz/lot/" + job.lot()));
+                "companyId", job.company(), "lotId", job.lot(), "url", lotUrl));
         var request = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(8))
                 .header("Authorization", "Bearer " + token).header("Idempotency-Key", job.key())
                 .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(payload)).build();
         int status = http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
         if (status / 100 != 2) throw new IOException("SMS relay rejected event");
+    }
+
+    private String lotUrl(long lotId) {
+        if (db != null) {
+            var urls = db.query("SELECT detail->>'url' FROM ai_tender_lot WHERE id=?",
+                    (r, i) -> r.getString(1), lotId);
+            if (!urls.isEmpty() && urls.getFirst() != null && !urls.getFirst().isBlank()) return urls.getFirst();
+        }
+        return "https://etender.uzex.uz/lot/" + lotId;
     }
 }

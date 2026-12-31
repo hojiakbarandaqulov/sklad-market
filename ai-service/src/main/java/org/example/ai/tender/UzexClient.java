@@ -14,13 +14,23 @@ import java.time.ZoneId;
 import java.util.*;
 
 @Component
-class UzexClient {
+class UzexClient implements TenderSource {
     private static final String API = "https://apietender.uzex.uz/api/common/";
     private static final int MAX_BODY = 4 * 1024 * 1024;
     private final ObjectMapper json;
 
     UzexClient(ObjectMapper json) {
         this.json = json;
+    }
+
+    @Override
+    public List<Integer> kinds() {
+        return List.of(1, 2);
+    }
+
+    @Override
+    public TenderLot details(int kind, TenderLot lot) throws IOException, InterruptedException {
+        return details(lot);
     }
 
     JsonNode request(String path, String body) throws IOException {
@@ -41,7 +51,8 @@ class UzexClient {
     }
 
     // Both feeds sort by deadline. Reconcile a complete scan only, never a partial page.
-    List<TenderLot> scan(int type) throws IOException, InterruptedException {
+    @Override
+    public List<TenderLot> scan(int type) throws IOException, InterruptedException {
         Map<Long, TenderLot> lots = new LinkedHashMap<>();
         int total = -1;
         for (int from = 1; total < 0 || from <= total; from += 100) {

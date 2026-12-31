@@ -2,8 +2,14 @@
 
 ## Staging
 
-1. Deploy the AI service with Flyway V17 on its own PostgreSQL database. Existing gateway routing for `/api/v1/ai/**` is enough. Set `AI_TENDERS_ENABLED=true` on the AI service before releasing the menus. Collection defaults to off.
-2. Allow outbound HTTPS to `apietender.uzex.uz`. The collector reads both public TradeList types and GetTrade details. No UZEX account or paid model is used. Check the operator's automated access terms and limits before production.
+1. Deploy the AI service with Flyway V17–V19 on its own PostgreSQL database. Existing gateway routing for `/api/v1/ai/**` is enough. Set `AI_TENDERS_ENABLED=true` on the AI service before releasing the menus. Collection defaults to off.
+2. Allow outbound HTTPS to these public read-only procurement hosts:
+   - `apietender.uzex.uz` (UZEX eTender tenders and competitive selections)
+   - `xarid-api-prequest.uzex.uz` and `xarid-api-auctionx.uzex.uz` (UZEX Xarid price requests and national auctions)
+   - `api.xt-xarid.uz` (XT-Xarid / Hayot Birja public tenders, selections, reverse auctions, RFPs and B2B RFPs)
+   - `cabinet.cooperation.uz` and `new.cooperation.uz` (New Cooperation auctions, tenders, selections, active e-shop & e-catalog lots)
+   - `search.worldbank.org` and `ecepp.ebrd.com` (World Bank & EBRD Uzbekistan donor procurement notices)
+   No operator account or paid model is used. Check each operator's automated access terms and limits before production.
 3. Log in with a test seller who owns a company with active, available stock. Open Tenders on web and mobile. Check the pending count as the initial detail queue drains. Compare one item, starting price, Tashkent deadline and link with UZEX. Open a match and check that its badge clears on both devices. Save it and sign in as a different seller to check isolation.
 4. Keep SMS settings empty until an approved internal relay is available. Use a test relay first. No SMS account or external provider is bundled.
 
@@ -12,7 +18,7 @@
 - The worker scans both feeds about every five minutes. Each scan checks unique IDs, row numbers and totals. Empty or incomplete scans retain the previous data and leave the last success time unchanged. A warning appears after 15 minutes. New lots enter matching after their detail request succeeds. The initial scan can take several minutes. A changed or closed listing can take time to disappear.
 - Each authorized query resolves the caller's company with their JWT. The service reads available stock with the same token on feed refresh, or every ten minutes during badge polling. The token is never stored. The private projection contains product ID, name, category label and well-formed classifier codes. Background matching stops 24 hours after the last stock sync. Cleanup runs every 30 minutes. Read and saved markers expire with the lot seven days after closing. Profiles expire after 90 inactive days.
 - Local TF-IDF compares terms from UZEX lines with stock names, a small Uzbek/Russian/English vocabulary, categories, sizes and exact same-system codes. This is a shortlist for seller review. Format checks cannot certify manually entered codes. The observed feed provides ENKT codes. No cross-system code equivalence is assumed. The sampled API has no dedicated image field. Files and private contact data are excluded.
-- No automatic bidding. The seller applies at `https://etender.uzex.uz/lot/{id}`. This integration currently covers UZEX eTender tenders and competitive selections only.
+- No automatic bidding. The seller applies on the source platform via `lot.url` (UZEX eTender, UZEX Xarid, XT-Xarid, New Cooperation, World Bank or EBRD). Each feed runs independently so an outage on one operator never blocks the others.
 
 ## API
 

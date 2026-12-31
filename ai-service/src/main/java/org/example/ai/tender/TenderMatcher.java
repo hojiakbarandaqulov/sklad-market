@@ -32,7 +32,14 @@ final class TenderMatcher {
     }
 
     private void index(long lotId, TenderLot.Line line) {
-        var terms = terms(line.name());
+        indexText(lotId, line, line.name());
+        if (line.altName() != null && !line.altName().isBlank() && !line.altName().equalsIgnoreCase(line.name())) {
+            indexText(lotId, line, line.altName());
+        }
+    }
+
+    private void indexText(long lotId, TenderLot.Line line, String label) {
+        var terms = terms(label);
         int i = documents.size();
         documents.add(new Entry(lotId, line, terms, terms(line.category()).words(), terms(line.description()).specs()));
         for (String word : terms.words()) postings.computeIfAbsent(word, k -> new ArrayList<>()).add(i);

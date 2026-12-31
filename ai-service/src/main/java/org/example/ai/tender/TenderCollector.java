@@ -8,13 +8,14 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
+import java.util.*;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 @Service
 class TenderCollector {
     private static final Logger log = LoggerFactory.getLogger(TenderCollector.class);
-    private final UzexClient source;
+    private final Map<Integer, TenderSource> sources;
     private final TenderStore store;
     private final TenderInventory inventory;
     private final TenderSms sms;
@@ -22,9 +23,13 @@ class TenderCollector {
     private final java.util.concurrent.ScheduledExecutorService workers = Executors.newScheduledThreadPool(2,
             Thread.ofPlatform().daemon().name("ai-tenders-", 0).factory());
 
-    TenderCollector(UzexClient source, TenderStore store, TenderInventory inventory, TenderSms sms,
+    TenderCollector(List<TenderSource> sourceList, TenderStore store, TenderInventory inventory, TenderSms sms,
                     @Value("${ai.tenders.enabled:false}") boolean enabled) {
-        this.source = source;
+        Map<Integer, TenderSource> map = new TreeMap<>();
+        for (TenderSource source : sourceList) {
+            for (int kind : source.kinds()) map.put(kind, source);
+        }
+        this.sources = Collections.unmodifiableMap(map);
         this.store = store;
         this.inventory = inventory;
         this.sms = sms;
@@ -48,23 +53,34 @@ class TenderCollector {
     }
 
     void collect() throws InterruptedException {
-        for (int kind = 1; kind <= 2; kind++) {
+        for (var entry : sources.entrySet()) {
+            int kind = entry.getKey();
+            TenderSource source = entry.getValue();
             if (!store.claim(kind)) continue;
             try {
-                store.replace(kind, source.scan(kind));
+                store.replace(kind, source.scan(kind), source.completeOnScan(kind), source.refreshMinutes(kind));
             } catch (IOException | RuntimeException ex) {
-                log.warn("UZEX listing {} unavailable. Keeping previous scan.", kind);
+                log.warn("Tender feed {} ({}) unavailable: {}. Keeping previous scan.",
+                        kind, source.getClass().getSimpleName(), ex.getMessage());
             }
         }
         int completed = 0;
-        for (int i = 0; i < 40; i++) {
-            var listing = store.nextDetail();
-            if (listing.isEmpty()) break;
+        Set<Integer> failedKinds = new HashSet<>();
+        for (int i = 0; i < 60; i++) {
+            var pending = store.nextPending(failedKinds);
+            if (pending.isEmpty()) break;
+            TenderSource source = sources.get(pending.get().kind());
+            if (source == null) {
+                failedKinds.add(pending.get().kind());
+                continue;
+            }
             try {
-                if (store.details(listing.get(), source.details(listing.get()))) completed++;
+                TenderLot detailed = source.details(pending.get().kind(), pending.get().lot());
+                if (store.details(pending.get().lot(), detailed)) completed++;
             } catch (IOException | RuntimeException ex) {
-                log.warn("UZEX details unavailable. Retrying later.");
-                break;
+                log.warn("Tender details unavailable for feed {}. Retrying later.", pending.get().kind());
+                failedKinds.add(pending.get().kind());
+                continue;
             }
             Thread.sleep(350);
         }
